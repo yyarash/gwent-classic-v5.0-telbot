@@ -215,7 +215,7 @@
       watchIce(c);
       setTimeout(runTests, 400);
     });
-    c.on("data", onData);
+    c.on("data", (m) => onData(unchunk(m)));
     c.on("close", () => {
       setCheck("peer", "bad", "connection closed");
       log("Connection closed");
@@ -249,15 +249,33 @@
     }, 1500);
   }
 
+  // The JSON channel carries at most ~16 KB per message, so bigger messages
+  // are split into small pieces here and put back together on the other side.
+  const CHUNK = 4000, inbox = {};
+  function send(obj) {
+    const s = JSON.stringify(obj);
+    if (s.length <= CHUNK) { conn.send(obj); return; }
+    const id = Math.random().toString(36).slice(2), n = Math.ceil(s.length / CHUNK);
+    for (let i = 0; i < n; i++) conn.send({ t: "_chunk", id, i, n, d: s.slice(i * CHUNK, (i + 1) * CHUNK) });
+  }
+  function unchunk(m) {
+    if (!m || m.t !== "_chunk") return m;
+    const e = inbox[m.id] || (inbox[m.id] = { parts: [], got: 0 });
+    if (e.parts[m.i] == null) { e.parts[m.i] = m.d; e.got++; }
+    if (e.got < m.n) return null;
+    delete inbox[m.id];
+    return JSON.parse(e.parts.join(""));
+  }
+
   function onData(m) {
     if (!m || typeof m !== "object") return;
-    if (m.t === "ping") conn.send({ t: "pong", id: m.id });
+    if (m.t === "ping") send({ t: "pong", id: m.id });
     else if (m.t === "pong" && pending[m.id] != null) {
       const rtt = performance.now() - pending[m.id]; delete pending[m.id];
       pingResults.push(rtt);
     } else if (m.t === "bulk") {
       const ok = checksum(m.body) === m.sum;
-      conn.send({ t: "bulkAck", id: m.id, ok });
+      send({ t: "bulkAck", id: m.id, ok });
       log(`Received 60 KB message from the other side (${ok ? "intact" : "CORRUPTED"})`);
     } else if (m.t === "bulkAck" && bulkStart != null) {
       const ms = Math.round(performance.now() - bulkStart); bulkStart = null;
@@ -277,7 +295,7 @@
     for (let i = 0; i < 10; i++) {
       const id = Math.random().toString(36).slice(2);
       pending[id] = performance.now();
-      conn.send({ t: "ping", id });
+      send({ t: "ping", id });
       await new Promise((r) => setTimeout(r, 200));
     }
     await new Promise((r) => setTimeout(r, 1500));
@@ -293,7 +311,7 @@
     const body = JSON.stringify(Array.from({ length: 900 }, (_, i) => ({ id: "card_" + i, s: i % 15, row: ["close", "ranged", "siege"][i % 3], ab: ["muster", "spy", "medic"][i % 3] }))).slice(0, 60000);
     setCheck("bulk", "wait", "sending…");
     bulkStart = performance.now();
-    conn.send({ t: "bulk", id: 1, body, sum: checksum(body) });
+    send({ t: "bulk", id: 1, body, sum: checksum(body) });
     setTimeout(() => { if (bulkStart != null) { setCheck("bulk", "bad", "no answer after 10 s"); bulkStart = null; } }, 10000);
     setTimeout(() => { $("rerun").disabled = !(conn && conn.open); }, 2500);
   }
@@ -307,7 +325,7 @@
   function sendChat() {
     const v = $("chatIn").value.trim();
     if (!v || !conn || !conn.open) return;
-    conn.send({ t: "chat", text: v }); addChat(v, true); $("chatIn").value = "";
+    send({ t: "chat", text: v }); addChat(v, true); $("chatIn").value = "";
   }
 
   async function copy(text, btn) {
