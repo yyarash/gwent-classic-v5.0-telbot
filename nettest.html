@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gwent online: connection test</title>
+<style>
+  :root { --bg:#17130f; --panel:#221c16; --line:#3b3127; --gold:#dcb65c; --text:#efe6d6; --dim:#a8987f; --ok:#7fd88a; --bad:#f07a6e; --warn:#f2c46b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:18px 14px 40px; }
+  h1 { font-size:21px; color:var(--gold); margin:4px 0 4px; }
+  p.sub { color:var(--dim); margin:0 0 16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  button { background:var(--gold); color:#1b150e; border:0; border-radius:8px; padding:9px 14px; font-weight:600; font-size:15px; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--gold); border:1px solid var(--gold); }
+  button:disabled { opacity:.45; cursor:default; }
+  input[type=text] { background:#130f0c; border:1px solid var(--line); color:var(--text); border-radius:8px; padding:9px 10px; font-size:15px; min-width:0; flex:1; }
+  label.opt { color:var(--dim); font-size:14px; display:flex; gap:6px; align-items:center; }
+  .code { font:600 26px/1 ui-monospace, Consolas, monospace; letter-spacing:3px; color:var(--gold); }
+  .link { word-break:break-all; color:var(--dim); font-size:13px; }
+  .checks { display:grid; grid-template-columns:auto 1fr; gap:6px 10px; }
+  .dot { width:12px; height:12px; border-radius:50%; background:#4a4036; margin-top:4px; }
+  .dot.ok { background:var(--ok); } .dot.bad { background:var(--bad); } .dot.wait { background:var(--warn); }
+  .checks .v { color:var(--dim); }
+  .checks b { color:var(--text); font-weight:600; }
+  #log { background:#110d0a; border:1px solid var(--line); border-radius:8px; padding:8px; height:170px; overflow:auto; font:12.5px/1.4 ui-monospace, Consolas, monospace; color:var(--dim); white-space:pre-wrap; }
+  #chat { background:#110d0a; border:1px solid var(--line); border-radius:8px; padding:8px; height:110px; overflow:auto; margin-bottom:8px; }
+  #chat div.me { color:var(--gold); } #chat div.them { color:var(--text); }
+  .hide { display:none !important; }
+  h2 { font-size:15px; margin:0 0 10px; color:var(--gold); }
+  small { color:var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Gwent online: connection test</h1>
+  <p class="sub">Checks whether two browsers can reach each other directly. Open this page on two devices or networks: one creates, the other joins.</p>
+
+  <div class="card" id="startCard">
+    <div class="row" style="margin-bottom:10px">
+      <button id="createBtn">Create game</button>
+      <span style="color:var(--dim)">or</span>
+      <input type="text" id="joinCode" placeholder="Enter code, e.g. 7KQ2PX" maxlength="8" autocomplete="off">
+      <button class="ghost" id="joinBtn">Join</button>
+    </div>
+    <label class="opt"><input type="checkbox" id="useTurn"> Also try a public relay server (TURN) if a direct connection fails</label>
+  </div>
+
+  <div class="card hide" id="hostCard">
+    <div style="color:var(--dim);margin-bottom:6px">Your game code</div>
+    <div class="row" style="justify-content:space-between">
+      <span class="code" id="codeOut">------</span>
+      <button class="ghost" id="copyLink">Copy join link</button>
+    </div>
+    <div class="link" id="linkOut"></div>
+    <small>Send the link to the other player, or have them type the code. Keep this page open.</small>
+  </div>
+
+  <div class="card">
+    <h2>Checks</h2>
+    <div class="checks">
+      <span class="dot" id="d_signal"></span><span>Matchmaking server (PeerJS cloud) <span class="v" id="v_signal">not started</span></span>
+      <span class="dot" id="d_peer"></span><span>Connection to the other browser <span class="v" id="v_peer">waiting</span></span>
+      <span class="dot" id="d_route"></span><span>Route <span class="v" id="v_route">unknown</span></span>
+      <span class="dot" id="d_ping"></span><span>Round-trip time <span class="v" id="v_ping">–</span></span>
+      <span class="dot" id="d_bulk"></span><span>Game-sized message (60 KB) <span class="v" id="v_bulk">–</span></span>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="ghost" id="rerun" disabled>Run tests again</button>
+      <button class="ghost" id="copyReport">Copy report</button>
+    </div>
+  </div>
+
+  <div class="card hide" id="chatCard">
+    <h2>Chat</h2>
+    <div id="chat"></div>
+    <div class="row">
+      <input type="text" id="chatIn" placeholder="Say something…" maxlength="300">
+      <button id="chatSend">Send</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Log</h2>
+    <div id="log"></div>
+  </div>
+</main>
+
+<script src="peerjs.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  const PREFIX = "gwentnet-";
+  const $ = (id) => document.getElementById(id);
+  const t0 = performance.now();
+  let peer = null, conn = null, isHost = false, myCode = null;
+  const pending = {};          // ping id -> send time
+  const report = { role: "-", signal: "-", peer: "-", route: "-", ping: "-", bulk: "-", ua: navigator.userAgent };
+
+  function log(msg) {
+    const s = ((performance.now() - t0) / 1000).toFixed(1).padStart(6);
+    $("log").textContent += `[${s}s] ${msg}\n`;
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+  function setCheck(key, state, text) {
+    $("d_" + key).className = "dot " + (state || "");
+    $("v_" + key).innerHTML = text ? "— " + text : "";
+    report[key] = `${state || "-"}: ${String(text || "").replace(/<[^>]+>/g, "")}`;
+  }
+  function newCode() {
+    const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";   // no look-alikes (0/O, 1/I/L)
+    const a = new Uint32Array(6); crypto.getRandomValues(a);
+    return Array.from(a, (n) => abc[n % abc.length]).join("");
+  }
+  function iceServers() {
+    const list = [
+      { urls: "stun:stun.cloudflare.com:3478" },
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:global.stun.twilio.com:3478" },
+    ];
+    if ($("useTurn").checked) {
+      // Free public relay; may be slow, rate-limited or unavailable.
+      list.push({ urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443",
+                         "turn:openrelay.metered.ca:443?transport=tcp"],
+                  username: "openrelayproject", credential: "openrelayproject" });
+    }
+    return list;
+  }
+
+  if (typeof Peer === "undefined") {
+    setCheck("signal", "bad", "PeerJS library didn't load. Is <b>peerjs.min.js</b> next to this page?");
+    log("ERROR: peerjs.min.js missing or blocked");
+    $("createBtn").disabled = $("joinBtn").disabled = true;
+    return;
+  }
+
+  function makePeer(id, onOpen) {
+    setCheck("signal", "wait", "connecting…");
+    log(`Connecting to matchmaking server as ${id || "(random id)"}…`);
+    const started = performance.now();
+    const timer = setTimeout(() => {
+      if (!peer || !peer.open) {
+        setCheck("signal", "bad", "no answer after 15 s. The PeerJS server may be blocked on this network.");
+        log("Matchmaking server timed out");
+      }
+    }, 15000);
+    peer = new Peer(id, { debug: 1, config: { iceServers: iceServers() } });
+    peer.on("open", (pid) => {
+      clearTimeout(timer);
+      setCheck("signal", "ok", `connected in ${Math.round(performance.now() - started)} ms`);
+      log(`Matchmaking server OK (id ${pid})`);
+      onOpen && onOpen(pid);
+    });
+    peer.on("error", (err) => {
+      log(`Peer error: ${err.type || ""} ${err.message || err}`);
+      if (err.type === "peer-unavailable") {
+        setCheck("peer", "bad", "no game with that code. Check the code, and that the creator's page is still open.");
+      } else if (err.type === "unavailable-id") {
+        log("Code already taken, making a new one");
+        peer.destroy(); startHost();
+      } else if (["network", "server-error", "socket-error", "socket-closed"].includes(err.type)) {
+        setCheck("signal", "bad", `lost (${err.type})`);
+      }
+    });
+    peer.on("disconnected", () => log("Lost matchmaking server (an open game connection keeps working)"));
+    return peer;
+  }
+
+  function startHost() {
+    isHost = true; report.role = "creator";
+    myCode = newCode();
+    makePeer(PREFIX + myCode, () => {
+      $("startCard").classList.add("hide");
+      $("hostCard").classList.remove("hide");
+      $("codeOut").textContent = myCode;
+      const url = location.origin + location.pathname + "?join=" + myCode;
+      $("linkOut").textContent = url;
+      setCheck("peer", "wait", "waiting for the other player to join…");
+    });
+    peer.on("connection", (c) => {
+      if (conn && conn.open) { log("Second joiner refused"); c.on("open", () => c.close()); return; }
+      log("Other player is connecting…");
+      attach(c);
+    });
+  }
+
+  function startJoin(code) {
+    code = (code || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code.length < 4) { $("joinCode").focus(); return; }
+    isHost = false; report.role = "joiner";
+    $("startCard").classList.add("hide");
+    makePeer(undefined, () => {
+      setCheck("peer", "wait", `connecting to game ${code}…`);
+      const c = peer.connect(PREFIX + code, { reliable: true, serialization: "json" });
+      attach(c);
+      setTimeout(() => {
+        if (!conn || !conn.open) {
+          setCheck("peer", "bad", "couldn't connect within 25 s. Direct connections may be blocked; try ticking the relay option on both devices.");
+          log("Direct connection timed out");
+        }
+      }, 25000);
+    });
+  }
+
+  function attach(c) {
+    conn = c;
+    const started = performance.now();
+    c.on("open", () => {
+      setCheck("peer", "ok", `connected in ${Math.round(performance.now() - started)} ms`);
+      log("Connected to the other browser");
+      $("chatCard").classList.remove("hide");
+      $("rerun").disabled = false;
+      watchIce(c);
+      setTimeout(runTests, 400);
+    });
+    c.on("data", onData);
+    c.on("close", () => {
+      setCheck("peer", "bad", "connection closed");
+      log("Connection closed");
+      $("rerun").disabled = true;
+    });
+    c.on("error", (e) => log("Connection error: " + (e.message || e)));
+  }
+
+  function watchIce(c) {
+    const pc = c.peerConnection;
+    if (!pc) return;
+    pc.addEventListener("iceconnectionstatechange", () => log("ICE state: " + pc.iceConnectionState));
+    setTimeout(async () => {
+      try {
+        const stats = await pc.getStats();
+        let pair = null;
+        stats.forEach((s) => {
+          if (s.type === "transport" && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId);
+        });
+        if (!pair) stats.forEach((s) => { if (s.type === "candidate-pair" && (s.selected || s.nominated) && s.state === "succeeded") pair = s; });
+        if (!pair) { setCheck("route", "", "couldn't read"); return; }
+        const local = stats.get(pair.localCandidateId), remote = stats.get(pair.remoteCandidateId);
+        const kind = (x) => (x && (x.candidateType || x.type)) || "?";
+        const lt = kind(local), rt = kind(remote);
+        const proto = (local && (local.protocol || "")).toUpperCase();
+        if (lt === "relay" || rt === "relay") setCheck("route", "wait", `through relay server (${proto}). Works, but slower.`);
+        else if (lt === "host" && rt === "host") setCheck("route", "ok", `direct, same network (${proto})`);
+        else setCheck("route", "ok", `direct over the internet (${lt}/${rt}, ${proto})`);
+        log(`Route: local ${lt}, remote ${rt}, ${proto}`);
+      } catch (e) { setCheck("route", "", "couldn't read"); }
+    }, 1500);
+  }
+
+  function onData(m) {
+    if (!m || typeof m !== "object") return;
+    if (m.t === "ping") conn.send({ t: "pong", id: m.id });
+    else if (m.t === "pong" && pending[m.id] != null) {
+      const rtt = performance.now() - pending[m.id]; delete pending[m.id];
+      pingResults.push(rtt);
+    } else if (m.t === "bulk") {
+      const ok = checksum(m.body) === m.sum;
+      conn.send({ t: "bulkAck", id: m.id, ok });
+      log(`Received 60 KB message from the other side (${ok ? "intact" : "CORRUPTED"})`);
+    } else if (m.t === "bulkAck" && bulkStart != null) {
+      const ms = Math.round(performance.now() - bulkStart); bulkStart = null;
+      setCheck("bulk", m.ok ? "ok" : "bad", m.ok ? `arrived intact, ${ms} ms round trip` : "arrived corrupted");
+    } else if (m.t === "chat") addChat(m.text, false);
+  }
+
+  let pingResults = [], bulkStart = null;
+  function checksum(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+  async function runTests() {
+    if (!conn || !conn.open) return;
+    $("rerun").disabled = true;
+    // ping x10
+    pingResults = [];
+    setCheck("ping", "wait", "measuring…");
+    for (let i = 0; i < 10; i++) {
+      const id = Math.random().toString(36).slice(2);
+      pending[id] = performance.now();
+      conn.send({ t: "ping", id });
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+    if (pingResults.length) {
+      const avg = pingResults.reduce((a, b) => a + b, 0) / pingResults.length;
+      const max = Math.max(...pingResults);
+      const lost = 10 - pingResults.length;
+      const state = avg < 300 && !lost ? "ok" : avg < 1000 ? "wait" : "bad";
+      setCheck("ping", state, `avg <b>${Math.round(avg)} ms</b>, worst ${Math.round(max)} ms${lost ? `, ${lost} lost` : ""}`);
+      log(`Ping avg ${Math.round(avg)} ms, worst ${Math.round(max)} ms, lost ${lost}`);
+    } else setCheck("ping", "bad", "no replies");
+    // 60 KB payload, like a full game state with both hands and boards
+    const body = JSON.stringify(Array.from({ length: 900 }, (_, i) => ({ id: "card_" + i, s: i % 15, row: ["close", "ranged", "siege"][i % 3], ab: ["muster", "spy", "medic"][i % 3] }))).slice(0, 60000);
+    setCheck("bulk", "wait", "sending…");
+    bulkStart = performance.now();
+    conn.send({ t: "bulk", id: 1, body, sum: checksum(body) });
+    setTimeout(() => { if (bulkStart != null) { setCheck("bulk", "bad", "no answer after 10 s"); bulkStart = null; } }, 10000);
+    setTimeout(() => { $("rerun").disabled = !(conn && conn.open); }, 2500);
+  }
+
+  function addChat(text, me) {
+    const d = document.createElement("div");
+    d.className = me ? "me" : "them";
+    d.textContent = (me ? "You: " : "Them: ") + text;
+    $("chat").appendChild(d); $("chat").scrollTop = $("chat").scrollHeight;
+  }
+  function sendChat() {
+    const v = $("chatIn").value.trim();
+    if (!v || !conn || !conn.open) return;
+    conn.send({ t: "chat", text: v }); addChat(v, true); $("chatIn").value = "";
+  }
+
+  async function copy(text, btn) {
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+    const old = btn.textContent; btn.textContent = "Copied"; setTimeout(() => (btn.textContent = old), 1200);
+  }
+
+  $("createBtn").onclick = startHost;
+  $("joinBtn").onclick = () => startJoin($("joinCode").value);
+  $("joinCode").addEventListener("keydown", (e) => { if (e.key === "Enter") startJoin($("joinCode").value); });
+  $("rerun").onclick = runTests;
+  $("chatSend").onclick = sendChat;
+  $("chatIn").addEventListener("keydown", (e) => { if (e.key === "Enter") sendChat(); });
+  $("copyLink").onclick = () => copy($("linkOut").textContent, $("copyLink"));
+  $("copyReport").onclick = () => copy(
+    "Gwent connection test\n" + Object.entries(report).map(([k, v]) => `${k}: ${v}`).join("\n") +
+    "\nrelay option: " + ($("useTurn").checked ? "on" : "off") + "\n\nLog:\n" + $("log").textContent, $("copyReport"));
+
+  const q = new URLSearchParams(location.search);
+  if (q.get("turn") === "1") $("useTurn").checked = true;
+  if (q.get("join")) { $("joinCode").value = q.get("join"); startJoin(q.get("join")); }
+  log("Page loaded. PeerJS ready.");
+})();
+</script>
+</body>
+</html>
