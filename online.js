@@ -446,6 +446,7 @@
     const btnCss = "background:#e1b95a;color:#1c1710;border:0;border-radius:8px;padding:9px 16px;font:700 15px sans-serif;margin:4px;cursor:pointer";
     const say = t => { status.textContent = t; };
     box.querySelector("#net-close").onclick = () => { box.style.display = "none"; };
+    box.querySelector("#net-close").style.cssText = "background:#3a3122;color:#e8c26a;border:1px solid #8a6a22;border-radius:8px;padding:6px 14px;font:600 13px sans-serif;margin-top:8px;cursor:pointer";
 
     function html(h) { body.innerHTML = h; body.querySelectorAll("button").forEach(b => b.style.cssText = btnCss); }
     function showStart() {
@@ -479,6 +480,8 @@
     if (anchor) {
         const b = document.createElement("button");
         b.id = "start-online-game"; b.className = anchor.className; b.textContent = "Play online";
+        // the game places each start button by its id: put this one right of "Start PvP game"
+        b.style.cssText = "position:absolute;top:94%;left:54.4%;height:3.5%;font-size:.98vw;border-radius:.5vw";
         b.onclick = NET.openLobby;
         anchor.parentNode.insertBefore(b, anchor.nextSibling);
     }

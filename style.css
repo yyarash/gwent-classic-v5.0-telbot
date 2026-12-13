@@ -3085,3 +3085,8 @@ display: none !important;
 
 
 
+
+/* Phones: pinch-zoom is allowed, but a double tap must not zoom (quick taps on cards and buttons) */
+html, body {
+    touch-action: manipulation;
+}

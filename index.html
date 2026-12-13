@@ -6,7 +6,7 @@
 		<meta name = "author" content = "Arun Sundaram, Reynolds Costa, Sylver & Iván Mtz" />
 		<meta name = "description" content = "Play the original Gwent minigame from The Witcher 3 in your browser! Includes cards from Hearts of Stone and Blood & Wine!" />
 		<meta name = "keywords" content = "arun, sundaram, reynolds, costa, randompianist, programmer, gwent, tw3, witcher, card, game, gamedev, play" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 		<link rel = "icon" type = "image/x-icon" href = "img/favicon.ico" />
 <link rel = "stylesheet" type = "text/css" href = "style.css" />
 
@@ -387,6 +387,11 @@
 		<script type = "text/javascript" src = "abilities.js"></script>
 		<script type = "text/javascript" src = "factions.js"></script>
 		<script type = "text/javascript" src = "gwent.js"></script>
+		<script type = "text/javascript" src = "peerjs.min.js"></script>
+		<script type = "text/javascript" src = "online.js"></script>
+		<script type = "text/javascript" src = "offline.js"></script>
+		<script type = "text/javascript" src = "zoom.js"></script>
+		<script>if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) { navigator.serviceWorker.register("sw.js").catch(function () { }); }</script>
 	
 <audio id="bgMusicLocal"></audio>
 
