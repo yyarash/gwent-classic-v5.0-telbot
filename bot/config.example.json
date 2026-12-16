@@ -1,0 +1,10 @@
+{
+  "token": "PASTE-YOUR-BOT-TOKEN-FROM-BOTFATHER-HERE",
+  "pages_url": "https://yyarash.github.io/gwent-classic-v5.0-telbot/",
+  "proxy": "",
+  "challenge_minutes": 15,
+  "auto_confirm_hours": 12,
+  "game_hours": 12,
+  "max_decks": 6,
+  "elo_k": 32
+}

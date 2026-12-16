@@ -1,0 +1,5 @@
+# never publish the bot's token or its data
+config.json
+*.db
+bot.log
+__pycache__/

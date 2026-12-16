@@ -1,0 +1,405 @@
+"""Runs the real bot (real HTTP long-polling) against the fake Telegram. Run:  python tests/test_bot.py"""
+import os
+import re
+import sys
+import tempfile
+import threading
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gwentbot  # noqa: E402
+from fake_telegram import FakeTelegram  # noqa: E402
+
+GROUP = -100
+ok_count = 0
+
+
+def check(cond, msg):
+    global ok_count
+    if not cond:
+        print("FAIL:", msg)
+        raise SystemExit(1)
+    ok_count += 1
+    print("ok  -", msg)
+
+
+def wait(fn, what, t=6):
+    end = time.time() + t
+    while time.time() < end:
+        r = fn()
+        if r:
+            return r
+        time.sleep(0.05)
+    check(False, "timed out waiting for: " + what)
+
+
+def new_challenge(fake, user):
+    """User sends /gwent in the group; returns (message, code) of the NEW challenge."""
+    n = len(fake.sent)
+    fake.say(user, GROUP, "/gwent")
+    m = wait(lambda: next((x for x in fake.sent[n:] if "wants to play" in x["text"]), None), "new challenge posted")
+    return m, m["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+
+
+def idx(bot, key):
+    return bot.cards.keys.index(key)
+
+
+def b36(n, w):
+    s = ""
+    while n:
+        s = "0123456789abcdefghijklmnopqrstuvwxyz"[n % 36] + s
+        n //= 36
+    return s.rjust(w, "0")
+
+
+def make_payload(bot, code, winner, rounds, best=("nr_villen", 12), hf=0, gf=1, hl="nr_foltest_siegemaster", gl="ne_emhyr_emperor"):
+    keys = bot.cards.keys
+    hl = next(k for k in keys if k.startswith("nr_foltest")) if hl not in keys else hl
+    gl = next(k for k in keys if k.startswith("ne_")) if gl not in keys else gl
+    parts = ["r", code, winner] + ["%dx%d" % r for r in rounds] + ["f%s%s" % (b36(hf, 1), b36(gf, 1)),
+             "l%s%s" % (b36(keys.index(hl), 2), b36(keys.index(gl), 2)), "s%s-%d" % (b36(keys.index(best[0]), 2), best[1])]
+    return "_".join(parts)
+
+
+def make_deck(bot, faction_key, units=24, specials=4, extra=0):
+    """A legal deck as a GWD1 code, built the way the game's deck builder allows."""
+    fi = [f[0] for f in bot.cards.factions].index(faction_key)
+    unavailable = set(bot.cards.factions[fi][2])
+    leader = next(i for i, k in enumerate(bot.cards.keys) if bot.cards.cards[k][3] == "leader" and bot.cards.cards[k][1] == faction_key)
+    cards, u, sp = [], 0, 0
+    for i, k in enumerate(bot.cards.keys):
+        name, dk, power, row, maxn, ability = bot.cards.cards[k]
+        if row == "leader" or k in unavailable or maxn < 1:
+            continue
+        words = dk.split(" ")
+        if dk.startswith("special") or dk.startswith("weather"):
+            if (dk in ("special", "weather") or faction_key in words) and sp < specials:
+                cards.append((i, 1)); sp += 1
+        elif dk in (faction_key, "neutral") and u < units + extra:
+            n = min(maxn, 2); cards.append((i, n)); u += n
+    return gwentbot.encode_deck({"faction": fi, "leader": leader, "cards": cards}), (fi, leader, cards)
+
+
+def main():
+    fake = FakeTelegram()
+    tmp = tempfile.mkdtemp()
+    cfg = {"token": fake.token, "pages_url": "https://example.github.io/gwent/", "api_base": fake.url, "proxy": "",
+           "challenge_minutes": 15, "auto_confirm_hours": 12, "game_hours": 12, "db_path": os.path.join(tmp, "t.db")}
+    bot = gwentbot.Bot(cfg)
+    for uid, nm in ((1, "Arash"), (2, "Babak"), (3, "Cyrus")):      # these players already chose English
+        bot.store.remember_name(uid, nm)
+        bot.store.set_lang_user(uid, "en")
+    bot.store.set_lang_chat(GROUP, "en")
+    threading.Thread(target=bot.run, daemon=True).start()
+    wait(lambda: bot.username == "GwentTestBot", "bot started")
+
+    A, B, C = fake.user(1, "Arash"), fake.user(2, "Babak"), fake.user(3, "Cyrus")
+
+    # --- 1. challenge
+    fake.say(A, GROUP, "/gwent")
+    m = wait(lambda: fake.sent[-1] if fake.sent else None, "challenge posted")
+    check("wants to play Gwent" in m["text"] and "Arash" in m["text"], "challenge message names the challenger")
+    buttons = [b["callback_data"] for b in m["reply_markup"]["inline_keyboard"][0]]
+    code = buttons[0].split(":")[1]
+    check(re.fullmatch(r"[A-Z2-9]{5}", code), "game code looks right (%s)" % code)
+
+    # --- 2. accept rules
+    fake.tap(A, "acc:" + code)
+    wait(lambda: any("own challenge" in a.get("text", "") for a in fake.answers), "can't accept own challenge")
+    fake.tap(B, "acc:" + code, msg_id=m["message_id"])
+    wait(lambda: fake.edits and "Babak" in fake.edits[-1]["text"], "accept edits the group message")
+    kb = fake.edits[-1]["reply_markup"]["inline_keyboard"]
+    check(kb[0][0]["url"] == "https://t.me/GwentTestBot?start=g_" + code, "accepted message has the private-link button")
+    check(bot.store.game(code)["state"] == "accepted", "state is accepted")
+    fake.tap(C, "acc:" + code)
+    wait(lambda: any("no longer open" in a.get("text", "") for a in fake.answers), "third person cannot accept an accepted game")
+
+    # --- 3. private links
+    n = len(fake.sent)
+    fake.say(A, A["id"], "/start g_" + code, group=False)
+    wait(lambda: len(fake.sent) > n, "host link sent")
+    url = fake.sent[-1]["reply_markup"]["inline_keyboard"][0][0]["url"]
+    check(url == "https://example.github.io/gwent/?game=%s&role=host&bot=GwentTestBot&lang=en" % code, "host link is right (includes the language): " + url)
+    n = len(fake.sent)
+    fake.say(B, B["id"], "/start g_" + code, group=False)
+    wait(lambda: len(fake.sent) > n, "guest link sent")
+    check("role=guest" in fake.sent[-1]["reply_markup"]["inline_keyboard"][0][0]["url"], "guest link has role=guest")
+    n = len(fake.sent)
+    fake.say(C, C["id"], "/start g_" + code, group=False)
+    wait(lambda: len(fake.sent) > n, "stranger answered")
+    check("belongs to other players" in fake.sent[-1]["text"], "a stranger gets no link")
+
+    # --- 4. one report + confirm button
+    payload = make_payload(bot, code, "H", [(16, 0), (6, 0)])
+    check(len(payload) <= 64, "report payload fits Telegram's 64 characters (%d)" % len(payload))
+    n = len(fake.sent)
+    fake.say(A, A["id"], "/start " + payload, group=False)
+    wait(lambda: len(fake.sent) >= n + 2, "thanks + confirmation request sent")
+    texts = [s["text"] for s in fake.sent[n:]]
+    check(any("asked Babak to confirm" in t for t in texts), "reporter is thanked")
+    ask = next(s for s in fake.sent[n:] if s["chat_id"] == B["id"])
+    check("Strongest card" in ask["text"] and "Villentretenmerth" in ask["text"], "confirmation shows the strongest card by name")
+    fake.tap(B, "cf:" + code)
+    final = wait(lambda: next((s for s in fake.sent if s["chat_id"] == GROUP and "wins" in s["text"]), None), "result posted in the group")
+    check("Arash" in final["text"] and "2 – 0" in final["text"], "group result names the winner and round score")
+    check("Northern Realms" in final["text"] and "Round 2:  6" in final["text"], "faction and rounds shown")
+    check(bot.store.game(code)["state"] == "confirmed", "game confirmed")
+
+    # --- 5. stats
+    n = len(fake.sent)
+    fake.say(A, GROUP, "/stats")
+    wait(lambda: len(fake.sent) > n, "stats answered")
+    check("Games: 1" in fake.sent[-1]["text"] and "Wins: 1" in fake.sent[-1]["text"], "winner stats")
+    n = len(fake.sent)
+    fake.say(B, GROUP, "/stats")
+    wait(lambda: len(fake.sent) > n, "stats answered")
+    check("Losses: 1" in fake.sent[-1]["text"], "loser stats")
+    n = len(fake.sent)
+    fake.say(A, GROUP, "/top")
+    wait(lambda: len(fake.sent) > n, "top answered")
+    check("1. Arash - 1016 · 1W 0L 0D" in fake.sent[-1]["text"], "leaderboard is by rating")
+    check(any("📈" in x["text"] and "Arash 1016 (+16)" in x["text"] and "Babak 984 (-16)" in x["text"] for x in fake.sent), "result message shows the rating change")
+    check(bot.store.user(1)["rating"] + bot.store.user(2)["rating"] == 2000, "rating points are conserved")
+
+    # --- 6. both players report the same: no button needed; targeted challenge
+    fake.say(B, GROUP, "/gwent", reply_to={"message_id": 1, "from": A})
+    m2 = wait(lambda: next((s for s in fake.sent[::-1] if "challenges" in s["text"]), None), "targeted challenge")
+    code2 = m2["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+    fake.tap(C, "acc:" + code2)
+    wait(lambda: any("someone else" in a.get("text", "") for a in fake.answers), "targeted challenge refuses others")
+    fake.tap(A, "acc:" + code2)
+    wait(lambda: bot.store.game(code2)["state"] == "accepted", "targeted challenge accepted by the target")
+    p2 = make_payload(bot, code2, "G", [(5, 9), (7, 7), (3, 11)])   # guest (Arash) wins 2-1 with a drawn round
+    fake.say(B, B["id"], "/start " + p2, group=False)
+    wait(lambda: bot.store.q("SELECT 1 FROM reports WHERE code=?", (code2,)), "first report stored")
+    fake.say(A, A["id"], "/start " + p2, group=False)
+    f2 = wait(lambda: next((s for s in fake.sent if s["chat_id"] == GROUP and "🏆" in s["text"] and "Arash" in s["text"] and s is not final), None), "matching reports record the result")
+    check("Round 2:  7  =  7" in f2["text"], "a drawn round is shown")
+
+    # --- 7. disagreement
+    m3, code3 = new_challenge(fake, A)
+    fake.tap(B, "acc:" + code3)
+    wait(lambda: bot.store.game(code3)["state"] == "accepted", "third accepted")
+    fake.say(A, A["id"], "/start " + make_payload(bot, code3, "H", [(10, 5), (10, 5)]), group=False)
+    wait(lambda: bot.store.q("SELECT 1 FROM reports WHERE code=?", (code3,)), "A reported")
+    fake.say(B, B["id"], "/start " + make_payload(bot, code3, "G", [(5, 10), (5, 10)]), group=False)
+    wait(lambda: any("do not agree" in s["text"] for s in fake.sent), "disagreement is flagged in the group")
+    check(bot.store.game(code3)["state"] == "disputed", "state disputed")
+    same = make_payload(bot, code3, "H", [(10, 5), (10, 5)])
+    fake.say(B, B["id"], "/start " + same, group=False)
+    wait(lambda: bot.store.game(code3)["state"] == "confirmed", "a later matching report settles it")
+
+    # --- 8. opponent never opened the bot: the question goes to the group
+    m4, code4 = new_challenge(fake, A)
+    fake.tap(B, "acc:" + code4)
+    wait(lambda: bot.store.game(code4)["state"] == "accepted", "fourth accepted")
+    fake.blocked.add(B["id"])
+    n = len(fake.sent)
+    fake.say(A, A["id"], "/start " + make_payload(bot, code4, "D", [(5, 5), (6, 6)]), group=False)
+    wait(lambda: any(s["chat_id"] == GROUP and "Confirm" in str(s.get("reply_markup")) for s in fake.sent[n:]), "fallback question in the group")
+
+    # --- 9. cancel, other bots' commands, bad input
+    m5, code5 = new_challenge(fake, A)
+    n = len(fake.sent)
+    fake.say(A, GROUP, "/gwent@SomeOtherBot")
+    fake.say(A, A["id"], "/start r_BADCODE_H_1x0", group=False)
+    wait(lambda: len(fake.sent) > n, "bad report answered")
+    check("don't know a game" in fake.sent[-1]["text"], "unknown game code handled")
+    check(sum(1 for s in fake.sent if "wants to play" in s["text"]) == 4, "command for another bot ignored")
+    fake.say(A, A["id"], "/start r_garbage", group=False)
+    wait(lambda: "not valid" in fake.sent[-1]["text"], "garbage payload rejected")
+
+    # --- 9b. accounts and decks (private chat)
+    fake.blocked.discard(B["id"])      # (Babak opened the bot privately in the meantime)
+    check(bot.store.user(1) and bot.store.user(1)["rating"] == 1000 or bot.store.user(1)["rating"] != 0, "accounts are created automatically")
+    n = len(fake.sent)
+    fake.say(C, C["id"], "/start", group=False)
+    wait(lambda: len(fake.sent) > n, "welcome")
+    check("Welcome, <b>Cyrus</b>" in fake.sent[-1]["text"] and "rating 1000" in fake.sent[-1]["text"], "new player gets a welcome and an account")
+    realms, (rf, rl, rc) = make_deck(bot, "realms")
+    monsters, _ = make_deck(bot, "monsters", units=26)
+    check(len(realms) < 200, "deck codes are short enough to paste (%d characters)" % len(realms))
+
+    def say_private(user, text):
+        n = len(fake.sent)
+        fake.say(user, user["id"], text, group=False)
+        wait(lambda: len(fake.sent) > n, "answer to " + text[:20])
+        return fake.sent[-1]
+
+    r = say_private(A, "GWD1.xyz")
+    check("❌" in r["text"] and "incomplete" in r["text"], "a cut-off code is refused")
+    damaged = realms[:-3] + ("a" if realms[-3] != "a" else "b") + realms[-2:]
+    r = say_private(A, damaged)
+    check("damaged" in r["text"], "a damaged code is refused")
+    small, _ = make_deck(bot, "realms", units=8)
+    r = say_private(A, small)
+    check("at least 22 unit cards" in r["text"], "a deck with too few units is refused")
+    d_bad = gwentbot.decode_deck(monsters)[0]
+    d_bad["faction"] = 0                                   # Monsters cards in a Northern Realms deck
+    r = say_private(A, gwentbot.encode_deck(d_bad))
+    check("cannot" in r["text"], "cards from another faction are refused")
+    fake.say(A, GROUP, realms)
+    wait(lambda: "private chat" in fake.sent[-1]["text"], "deck codes in a group are redirected")
+
+    r = say_private(A, realms + " My Siege Deck")
+    check("Saved as deck #1" in r["text"] and "My Siege Deck" in r["text"] and "active deck" in r["text"], "first deck is saved and active")
+    r = say_private(A, realms)
+    check("already have this deck" in r["text"], "the same deck is not saved twice")
+    r = say_private(A, monsters)
+    check("Saved as deck #2" in r["text"] and "Monsters" in r["text"], "a second deck is saved with an automatic name")
+    r = say_private(A, "/decks")
+    check("⭐ <b>My Siege Deck</b>" in r["text"] and "2/6" in r["text"], "deck list marks the active deck")
+    id2 = bot.store.decks(1)[1]["id"]
+    fake.tap(A, "du:%d" % id2, chat=A["id"])
+    wait(lambda: bot.store.user(1)["active_deck"] == id2, "choosing a deck with the button")
+    r = say_private(A, "/rename 2 Eredin Rush")
+    check("Renamed" in r["text"], "decks can be renamed")
+    r = say_private(A, "/deck 2")
+    check("Eredin Rush" in r["text"] and "Units" in r["text"] and "power" in r["text"], "deck details list the cards")
+    fake.say(A, GROUP, "/decks")
+    wait(lambda: "private" in fake.sent[-1]["text"], "deck commands are private")
+    bot.cfg["max_decks"] = 2
+    other, _ = make_deck(bot, "realms", units=24, extra=3)
+    r = say_private(A, other)
+    check("maximum" in r["text"], "the deck limit is enforced")
+    bot.cfg["max_decks"] = 6
+
+    # the chosen deck travels inside the private game link
+    m6, code6 = new_challenge(fake, B)
+    fake.tap(A, "acc:" + code6)
+    wait(lambda: bot.store.game(code6)["state"] == "accepted", "game with decks accepted")
+    r = say_private(A, "/start g_" + code6)
+    url = r["reply_markup"]["inline_keyboard"][0][0]["url"]
+    check(url.endswith("&d=" + monsters), "the active deck (Eredin Rush) is inside the link")
+    check("Eredin Rush" in r["text"], "the message names the deck")
+    alt = [b for row in r["reply_markup"]["inline_keyboard"][1:] for b in row]
+    check(len(alt) == 1 and alt[0]["callback_data"].startswith("gd:" + code6), "the other deck is offered as a choice")
+    fake.tap(A, alt[0]["callback_data"], chat=A["id"], msg_id=r["message_id"])
+    wait(lambda: any(e["chat_id"] == A["id"] and e["message_id"] == r["message_id"] and "My Siege Deck" in e["text"] for e in fake.edits), "link message switches deck")
+    ed = [e for e in fake.edits if e["chat_id"] == A["id"] and e["message_id"] == r["message_id"]][-1]
+    check(ed["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("&d=" + realms), "the new link carries the other deck")
+    r = say_private(B, "/start g_" + code6)
+    check("&d=" not in r["reply_markup"]["inline_keyboard"][0][0]["url"] and "no saved deck" in r["text"], "a player without decks gets a plain link")
+    bot.store.run("UPDATE games SET state='cancelled' WHERE code=?", (code6,))
+
+    # profile, history, streak
+    r = say_private(A, "/me")
+    check("Rating:" in r["text"] and "Decks saved: 2/6" in r["text"] and "Playing with" in r["text"], "private profile shows rating and decks")
+    check("3 wins in a row" in r["text"], "winning streak is shown (three wins: games 1, 2 and 3)")
+    n = len(fake.sent)
+    fake.say(A, GROUP, "/me")
+    wait(lambda: len(fake.sent) > n, "group profile")
+    check("Decks saved" not in fake.sent[-1]["text"] and "Rating:" in fake.sent[-1]["text"], "group profile hides the decks")
+    r = say_private(A, "/history")
+    check("✅ vs Babak" in r["text"] and "+" in r["text"], "history lists games with the rating change")
+    # delete flow
+    r = say_private(A, "/delete 2")
+    check("Delete" in r["text"], "delete asks first")
+    fake.tap(A, r["reply_markup"]["inline_keyboard"][0][0]["callback_data"], chat=A["id"], msg_id=r["message_id"])
+    wait(lambda: len(bot.store.decks(1)) == 1, "deck deleted")
+    check(bot.store.active_deck(1)["name"] == "My Siege Deck", "after deleting the active deck another one is used")
+
+    # --- 9c. languages: the first-time question, Persian texts, group language
+    fake.admins.add(1)
+    D = fake.user(7, "Dariush")
+    GROUP2 = -200
+    n = len(fake.sent)
+    fake.say(D, D["id"], "/me", group=False)
+    wait(lambda: len(fake.sent) > n, "language question")
+    q = fake.sent[-1]
+    check("choose your language" in q["text"] and "زبان" in q["text"], "a new person is asked for the language first")
+    btns = [b["callback_data"] for b in q["reply_markup"]["inline_keyboard"][0]]
+    check(btns == ["lg:en", "lg:fa"], "with English and Persian buttons")
+    check(bot.store.lang_user(7) is None, "nothing is assumed before they answer")
+    n = len(fake.sent)
+    fake.tap(D, "lg:fa", chat=D["id"], msg_id=q["message_id"])
+    wait(lambda: len(fake.sent) > n, "the request is answered after choosing")
+    check(bot.store.lang_user(7) == "fa", "Persian is remembered")
+    check(any("زبان: فارسی" in e["text"] for e in fake.edits), "the question is replaced by a Persian confirmation")
+    check("امتیاز" in fake.sent[-1]["text"] and "هنوز بازی" in fake.sent[-1]["text"], "the /me they asked for is shown in Persian")
+    r = say_private(D, "/help")
+    check("گوئنت در مرورگر" in r["text"] and "/decks" in r["text"], "help is in Persian")
+    r = say_private(D, "GWD1.xyz")
+    check("❌" in r["text"] and "ناقص" in r["text"], "deck errors are in Persian")
+    r = say_private(D, small)
+    check("۲۲" in r["text"], "deck problems are in Persian")
+    r = say_private(D, realms + " دک من")
+    check("ذخیره شد" in r["text"] and "پادشاهی‌های شمال" in r["text"] and "دک من" in r["text"], "saved deck message and faction name are in Persian")
+    r = say_private(D, "/decks")
+    check("دک‌های شما" in r["text"] and "⭐" in r["text"], "deck list is in Persian")
+    check(any("استفاده" in b["text"] for row in r["reply_markup"]["inline_keyboard"] for b in row), "buttons are in Persian")
+    n = len(fake.sent)
+    fake.say(D, D["id"], "/language", group=False)
+    wait(lambda: len(fake.sent) > n, "language command")
+    fake.tap(D, "lg:en", chat=D["id"], msg_id=fake.sent[-1]["message_id"])
+    wait(lambda: bot.store.lang_user(7) == "en", "language can be changed later")
+    r = say_private(D, "/me")
+    check("Rating:" in r["text"], "and the texts follow")
+    bot.store.set_lang_user(7, "fa")
+
+    # a group asks for its language the first time someone uses a command; only admins may answer
+    E = fake.user(5, "Elham")
+    n = len(fake.sent)
+    fake.say(A, GROUP2, "/gwent")
+    wait(lambda: len(fake.sent) > n, "group language question")
+    gq = fake.sent[-1]
+    check("this group" in gq["text"] and gq["reply_markup"]["inline_keyboard"][0][1]["callback_data"] == "gl:fa", "a new group is asked for its language")
+    check(not any("wants to play" in x["text"] or "می‌خواهد" in x["text"] for x in fake.sent[n:]), "no challenge before the language is chosen")
+    fake.tap(E, "gl:fa", chat=GROUP2, msg_id=gq["message_id"])
+    wait(lambda: any("مدیران گروه" in a.get("text", "") for a in fake.answers), "non-admins cannot choose")
+    check(bot.store.lang_chat(GROUP2) is None, "the group stays unset")
+    fake.tap(A, "gl:fa", chat=GROUP2, msg_id=gq["message_id"])
+    ch = wait(lambda: next((x for x in fake.sent[n:] if x["chat_id"] == GROUP2 and "می‌خواهد گوئنت بازی کند" in x["text"]), None), "challenge in Persian")
+    check(bot.store.lang_chat(GROUP2) == "fa", "an admin set the group language")
+    check([b["text"] for b in ch["reply_markup"]["inline_keyboard"][0]] == ["✅ قبول", "✖ لغو"], "the challenge and its buttons are in Persian")
+    code9 = ch["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+    fake.tap(D, "acc:" + code9, chat=GROUP2)
+    wait(lambda: bot.store.game(code9)["state"] == "accepted", "accepted in the Persian group")
+    check(any(e["chat_id"] == GROUP2 and "در برابر" in e["text"] for e in fake.edits), "the accepted message is in Persian")
+    r = say_private(D, "/start g_" + code9)
+    check("دک شما" in r["text"] and "دک من" in r["text"], "the Persian player's link message is in Persian and names the deck")
+    check("lang=fa" in r["reply_markup"]["inline_keyboard"][0][0]["url"] and "role=guest" in r["reply_markup"]["inline_keyboard"][0][0]["url"], "the link tells the game page to use Persian")
+    r = say_private(A, "/start g_" + code9)
+    check("lang=en" in r["reply_markup"]["inline_keyboard"][0][0]["url"], "the other player (English) gets an English link")
+    p9 = make_payload(bot, code9, "G", [(5, 9), (8, 3), (2, 7)])    # the guest (Dariush) wins 2-1
+    fake.say(A, A["id"], "/start " + p9, group=False)
+    wait(lambda: bot.store.q("SELECT 1 FROM reports WHERE code=?", (code9,)), "host report stored")
+    ask9 = wait(lambda: next((x for x in fake.sent if x["chat_id"] == D["id"] and "گزارش کرد" in x["text"]), None), "confirmation question in Persian")
+    check("قوی‌ترین کارت" in ask9["text"] and "راند 1" in ask9["text"], "the result summary is in Persian")
+    check([b["text"] for b in ask9["reply_markup"]["inline_keyboard"][0]] == ["✅ تأیید", "❌ اشتباه است"], "confirm buttons are in Persian")
+    fake.tap(D, "cf:" + code9, chat=D["id"], msg_id=ask9["message_id"])
+    fin9 = wait(lambda: next((x for x in fake.sent if x["chat_id"] == GROUP2 and "برنده شد" in x["text"]), None), "result in the Persian group")
+    check("پادشاهی‌های شمال" in fin9["text"] and "📈" in fin9["text"] and "(2 – 1 در راندها)" in fin9["text"].replace("\u200f", ""), "group result is in Persian with factions and rating")
+    n = len(fake.sent)
+    fake.say(D, GROUP2, "/me")
+    wait(lambda: len(fake.sent) > n, "profile in Persian group")
+    check("امتیاز" in fake.sent[-1]["text"] and "برد: 1" in fake.sent[-1]["text"], "profile in the Persian group")
+    n = len(fake.sent)
+    fake.say(D, GROUP2, "/top")
+    wait(lambda: len(fake.sent) > n, "top in Persian group")
+    check("جدول امتیازات" in fake.sent[-1]["text"], "leaderboard in Persian")
+    # an English group is not affected, and a command for another bot never triggers the question
+    n = len(fake.sent)
+    fake.say(A, -300, "/gwent@SomeOtherBot")
+    time.sleep(0.5)
+    check(len(fake.sent) == n, "commands for other bots do not trigger the language question")
+
+    # --- 10. expiry and auto-confirm (housekeeping)
+    g5 = bot.store.q("SELECT * FROM games WHERE state='open' ORDER BY created DESC")[0]
+    bot.store.run("UPDATE games SET created=? WHERE code=?", (time.time() - 3600, g5["code"]))
+    bot.sweep()
+    check(bot.store.game(g5["code"])["state"] == "expired", "old unanswered challenge expires")
+    g4 = bot.store.game(code4)
+    bot.store.run("UPDATE reports SET ts=? WHERE code=?", (time.time() - 20 * 3600, code4))
+    bot.sweep()
+    check(bot.store.game(code4)["state"] == "confirmed", "a lone report is accepted after the waiting time")
+    check(any("did not answer" in s["text"] for s in fake.sent), "unconfirmed result is labelled")
+
+    print("\nALL %d CHECKS PASSED" % ok_count)
+    fake.stop()
+
+
+if __name__ == "__main__":
+    main()

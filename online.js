@@ -34,6 +34,15 @@
         }
     };
 
+    // language of the online texts: ?lang=fa|en in the link (the bot adds it), else what this device used last, else English
+    try {
+        const q = new URLSearchParams(location.search).get("lang");
+        if (q === "fa" || q === "en") localStorage.setItem("gwent-lang", q);
+        NET.lang = localStorage.getItem("gwent-lang") === "fa" ? "fa" : "en";
+    } catch (e) { NET.lang = "en"; }
+    NET.L2 = (en, fa) => (NET.lang === "fa" ? fa : en);      // pick the English or the Persian text
+    const L2 = NET.L2;
+
     const dbg = (...a) => { NET.log.push(a.join(" ")); if (NET.log.length > 300) NET.log.shift(); };
 
     // ---------- quiet detection: are animations / awaited actions finished? ----------
@@ -244,7 +253,8 @@
     const veil = document.createElement("div");
     veil.style.cssText = "position:fixed;inset:0;z-index:99998;background:rgba(10,8,5,.96);color:#e8c26a;" +
         "display:none;align-items:center;justify-content:center;font:600 2.4vw/1.3 sans-serif;text-align:center";
-    veil.textContent = "Your opponent is choosing cards…";
+    veil.textContent = L2("Your opponent is choosing cards…", "حریف شما در حال انتخاب کارت است…");
+    if (NET.lang === "fa") veil.dir = "rtl";
     document.addEventListener("DOMContentLoaded", () => document.body.appendChild(veil));
     if (document.body) document.body.appendChild(veil);
 
@@ -278,13 +288,13 @@
         if (mine_fp[n] !== undefined && their_fp[n] !== undefined && mine_fp[n] !== their_fp[n]) {
             NET.desync = true;
             dbg("DESYNC at turn", n, mine_fp[n], their_fp[n]);
-            banner("⚠ The two games no longer match (turn " + n + "). Results may be wrong.");
+            banner(L2("⚠ The two games no longer match (turn " + n + "). Results may be wrong.", "⚠ دو بازی دیگر با هم یکسان نیستند (نوبت " + n + "). ممکن است نتیجه نادرست باشد."));
         }
     }
     function banner(text) {
         let b = document.getElementById("net-banner");
         if (!b) {
-            b = document.createElement("div"); b.id = "net-banner";
+            b = document.createElement("div"); b.id = "net-banner"; if (NET.lang === "fa") b.dir = "rtl";
             b.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99999;background:#7a1f1f;color:#fff;" +
                 "font:600 14px sans-serif;padding:8px;text-align:center";
             document.body.appendChild(b);
@@ -308,11 +318,57 @@
         return serializeDeck({ faction: dm.faction, leader: dm.leader, cards: dm.deck.filter(x => x.count > 0), title: dm.me_deck_title });
     };
 
+    // ---------- deck codes: GWD1.<faction 1><leader 2>{<card 2><count 1>}*<check 2>  (all base 36; ids = positions in factions / card_dict)
+    const b36 = (n, l) => String(Math.max(0, n).toString(36)).padStart(l, "0");
+    function codeCheck(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 1296; return b36(h, 2); }
+    NET.deckToCode = function (d) {
+        const fk = Object.keys(factions), ck = Object.keys(card_dict);
+        let s = "GWD1." + b36(fk.indexOf(d.faction), 1) + b36(ck.indexOf(d.leader), 2);
+        for (const c of d.cards) s += b36(ck.indexOf(c[0]), 2) + b36(c[1], 1);
+        return s + codeCheck(s);
+    };
+    NET.codeToDeck = function (code) {
+        code = String(code || "").trim();
+        if (!/^GWD1\.[0-9a-z]+$/.test(code) || (code.length - 5 - 3 - 2) % 3 !== 0 || code.length < 5 + 3 + 3 + 2) return null;
+        if (codeCheck(code.slice(0, -2)) !== code.slice(-2)) return null;
+        const fk = Object.keys(factions), ck = Object.keys(card_dict), body = code.slice(5, -2);
+        const faction = fk[parseInt(body[0], 36)], leader = ck[parseInt(body.slice(1, 3), 36)];
+        if (!faction || !leader) return null;
+        const cards = [];
+        for (let i = 3; i < body.length; i += 3) {
+            const k = ck[parseInt(body.slice(i, i + 2), 36)], n = parseInt(body[i + 2], 36);
+            if (!k || !n) return null;
+            cards.push([k, n]);
+        }
+        return { faction, title: null, leader, cards };
+    };
+    NET.deckCode = function () { return NET.deckToCode(NET.myDeck()); };
+
+    // small message at the bottom of the screen
+    NET.toast = function (text, ms) {
+        let t = document.getElementById("net-toast");
+        if (!t) {
+            t = document.createElement("div"); t.id = "net-toast"; if (NET.lang === "fa") t.dir = "rtl";
+            t.style.cssText = "position:fixed;left:50%;bottom:6%;transform:translateX(-50%);z-index:99995;background:rgba(28,23,16,.95);" +
+                "color:#e8c26a;border:1px solid #8a6a22;border-radius:8px;padding:9px 16px;font:600 14px sans-serif;text-align:center;max-width:86vw";
+            document.body.appendChild(t);
+        }
+        t.textContent = text; t.style.display = "block";
+        clearTimeout(t._t); t._t = setTimeout(() => { t.style.display = "none"; }, ms || 5000);
+    };
+
+    // load a deck (e.g. from the Telegram bot's link) into the deck builder, using the game's own import
+    NET.loadDeckCode = function (code) {
+        const d = NET.codeToDeck(code);
+        if (!d) return false;
+        try { dm.deckFromJSON(d, false); return true; } catch (e) { return false; }
+    };
+
     NET.begin = function (role, hostDeck, guestDeck, seed, code) {
         NET.role = role; NET.seed = seed >>> 0; NET._rng = NET.seed; NET.code = code || "";
         NET.on = true; NET.desync = false;
         Object.keys(mine_fp).forEach(k => delete mine_fp[k]); Object.keys(their_fp).forEach(k => delete their_fp[k]);
-        turnNo = 0; queue.length = 0;
+        turnNo = 0; queue.length = 0; NET.best = null;
         game.mode = 3;
         game.randomOPDeck = false;
         game.over = false;
@@ -325,14 +381,26 @@
         document.getElementById("name-op").innerHTML = role === "guest" ? "You" : "Opponent";
         dm.elem.classList.add("hide");
         const lobby = document.getElementById("net-lobby"); if (lobby) lobby.style.display = "none";
+        // opened straight from a bot link and never pressed the game's own LET'S PLAY: remove the intro screen
+        try { if (typeof iniciou !== "undefined" && !iniciou && typeof inicio === "function") inicio(); } catch (e) { }
         tocar("game_opening", false);
         game.startGame();
     };
+
+    // strongest single card seen on the board (checked at every turn start; identical in both browsers)
+    NET.best = null;
+    function trackBest() {
+        try {
+            for (const r of board.row) for (const c of r.cards)
+                if (!NET.best || c.power > NET.best.power) NET.best = { key: c.key, power: c.power };
+        } catch (e) { }
+    }
 
     // one fingerprint per turn
     const origStartTurn = game.startTurn.bind(game);
     game.startTurn = function (...a) {
         if (NET.on) {
+            trackBest();
             const n = ++turnNo, h = fingerprint();
             mine_fp[n] = h; NET.send({ t: "fp", n, h }); check(n);
         }
@@ -347,22 +415,33 @@
         return r;
     };
     NET.result = function () {
+        trackBest();
         const sc = game.roundHistory.map(r => r.score_me + "-" + r.score_op);
         const w = player_op.health <= 0 && player_me.health <= 0 ? "D" : (player_op.health <= 0 ? "H" : "G");
         return { code: NET.code, winner: w, rounds: sc,
-            host: { faction: player_me.deck.faction, leader: player_me.leader.name },
-            guest: { faction: player_op.deck.faction, leader: player_op.leader.name } };
+            host: { faction: player_me.deck.faction, leader: player_me.leader.key, leaderName: player_me.leader.name },
+            guest: { faction: player_op.deck.faction, leader: player_op.leader.key, leaderName: player_op.leader.name },
+            best: NET.best };
     };
     NET.reportText = function () {
         const r = NET.result();
-        const who = r.winner === "D" ? "Draw" : (r.winner === "H" ? "Host wins" : "Guest wins");
-        return "Gwent " + r.code + ": " + who + " (" + r.rounds.join(", ") + ")";
+        const who = r.winner === "D" ? L2("Draw", "مساوی") : (r.winner === "H" ? L2("Host wins", "میزبان برنده شد") : L2("Guest wins", "مهمان برنده شد"));
+        return L2("Gwent ", "گوئنت ") + r.code + ": " + who + " (" + r.rounds.join(", ") + ")";
     };
+    // Link that opens the bot with the result inside it. Telegram allows 64 characters of [A-Za-z0-9_-], so
+    // everything is packed small: r_CODE_winner_<rounds>_f<hostFaction><guestFaction>_l<hostLeader><guestLeader>_s<card>-<power>
+    // (faction = 1 character, card/leader = 2 characters, both base 36 and positions in factions / card_dict).
     NET.reportLink = function () {
         if (!NET.config.botUsername) return "";
         const r = NET.result();
-        const payload = "r_" + r.code + "_" + r.winner + "_" + r.rounds.map(s => s.replace("-", "x")).join("_");
-        return "https://t.me/" + NET.config.botUsername + "?start=" + payload.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+        const b36 = (n, l) => String(Math.max(0, n).toString(36)).padStart(l, "0");
+        const fk = Object.keys(factions), ck = Object.keys(card_dict);
+        const parts = ["r", r.code, r.winner].concat(r.rounds.map(x => x.replace("-", "x")));
+        parts.push("f" + b36(fk.indexOf(r.host.faction), 1) + b36(fk.indexOf(r.guest.faction), 1));
+        parts.push("l" + b36(ck.indexOf(r.host.leader), 2) + b36(ck.indexOf(r.guest.leader), 2));
+        if (r.best) parts.push("s" + b36(ck.indexOf(r.best.key), 2) + "-" + r.best.power);
+        const payload = parts.join("_").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+        return "https://t.me/" + NET.config.botUsername + "?start=" + payload;
     };
     function showResult() {
         const es = document.getElementById("end-screen");
@@ -380,9 +459,11 @@
         box.id = "net-report";
         box.style.cssText = "position:fixed;left:0;right:0;bottom:16%;text-align:center;font:600 1.5vw sans-serif;color:#e8c26a;z-index:5";
         const link = NET.reportLink();
-        box.innerHTML = "<div>" + (r.winner === "D" ? "Draw" : (iWon ? "You won" : "You lost")) + " — rounds " + rounds + "</div>" +
-            (link ? '<a style="color:#e8c26a" target="_blank" href="' + link + '">Report result to Telegram</a>' :
-                '<button id="net-copy" style="margin-top:.4vw;font-size:1.2vw">Copy result</button>');
+        if (NET.lang === "fa") box.dir = "rtl";
+        box.innerHTML = "<div>" + (r.winner === "D" ? L2("Draw", "مساوی") : (iWon ? L2("You won", "شما بردید") : L2("You lost", "شما باختید"))) +
+            L2(" — rounds ", " — راندها ") + rounds + "</div>" +
+            (link ? '<a style="color:#e8c26a" target="_blank" href="' + link + '">' + L2("Report result to Telegram", "گزارش نتیجه به تلگرام") + '</a>' :
+                '<button id="net-copy" style="margin-top:.4vw;font-size:1.2vw">' + L2("Copy result", "کپی نتیجه") + '</button>');
         es.appendChild(box);
         const bt = document.getElementById("net-copy");
         if (bt) bt.onclick = () => navigator.clipboard && navigator.clipboard.writeText(NET.reportText());
@@ -404,9 +485,15 @@
 (function () {
     "use strict";
     const NET = window.NET;
+    const L2 = NET.L2;
     const PREFIX = "gwentclassic-";
     const qs = new URLSearchParams(location.search);
     if (qs.get("bot")) NET.config.botUsername = qs.get("bot").replace(/[^A-Za-z0-9_]/g, "");
+    // remember which bot the player uses, so the deck-code button can say where to paste the code
+    try {
+        if (NET.config.botUsername) localStorage.setItem("gwent-bot", NET.config.botUsername);
+        NET.config.botName = NET.config.botUsername || localStorage.getItem("gwent-bot") || "";
+    } catch (e) { NET.config.botName = NET.config.botUsername || ""; }
 
     let peer = null, conn = null, role = null, code = "";
     let myDeck = null, theirDeck = null, readyMe = false, readyThem = false, started = false;
@@ -437,10 +524,11 @@
         "align-items:center;justify-content:center;font-family:sans-serif;color:#e8c26a";
     box.innerHTML =
         '<div style="background:#1c1710;border:2px solid #8a6a22;border-radius:12px;padding:22px 26px;min-width:320px;max-width:92vw;text-align:center">' +
-        '<h2 style="margin:0 0 12px;font-size:22px">Play online</h2>' +
+        '<h2 style="margin:0 0 12px;font-size:22px">' + L2("Play online", "بازی آنلاین") + '</h2>' +
         '<div id="net-body"></div>' +
         '<div id="net-status" style="margin:12px 0 4px;min-height:1.3em;color:#cdbb8a;font-size:14px"></div>' +
-        '<button id="net-close" style="margin-top:8px">Close</button></div>';
+        '<button id="net-close" style="margin-top:8px">' + L2("Close", "بستن") + '</button></div>';
+    if (NET.lang === "fa") box.dir = "rtl";
     document.body.appendChild(box);
     const body = box.querySelector("#net-body"), status = box.querySelector("#net-status");
     const btnCss = "background:#e1b95a;color:#1c1710;border:0;border-radius:8px;padding:9px 16px;font:700 15px sans-serif;margin:4px;cursor:pointer";
@@ -450,10 +538,10 @@
 
     function html(h) { body.innerHTML = h; body.querySelectorAll("button").forEach(b => b.style.cssText = btnCss); }
     function showStart() {
-        html('<button id="net-create">Create game</button><div style="margin:8px 0;color:#9a8756">or join a friend</div>' +
-            '<input id="net-code" maxlength="5" placeholder="CODE" style="width:90px;text-align:center;font:700 18px sans-serif;text-transform:uppercase;padding:6px">' +
-            '<button id="net-join">Join</button>');
-        body.querySelector("#net-create").onclick = createGame;
+        html('<button id="net-create">' + L2("Create game", "ساخت بازی") + '</button><div style="margin:8px 0;color:#9a8756">' + L2("or join a friend", "یا به دوستتان بپیوندید") + '</div>' +
+            '<input id="net-code" maxlength="5" placeholder="' + L2("CODE", "کد") + '" dir="ltr" style="width:90px;text-align:center;font:700 18px sans-serif;text-transform:uppercase;padding:6px">' +
+            '<button id="net-join">' + L2("Join", "پیوستن") + '</button>');
+        body.querySelector("#net-create").onclick = () => createGame();
         body.querySelector("#net-join").onclick = () => joinGame(body.querySelector("#net-code").value);
         const pre = qs.get("game"); if (pre) body.querySelector("#net-code").value = pre.toUpperCase();
     }
@@ -461,14 +549,18 @@
         const link = location.origin + location.pathname + "?game=" + code;
         html('<div style="font-size:30px;letter-spacing:6px;font-weight:700">' + code + '</div>' +
             '<div style="font-size:12px;margin:8px 0;word-break:break-all;color:#cdbb8a">' + link + '</div>' +
-            '<button id="net-copylink">Copy invite link</button>');
-        body.querySelector("#net-copylink").onclick = () => navigator.clipboard && navigator.clipboard.writeText(link).then(() => say("Link copied."));
-        say("Waiting for your opponent to join…");
+            '<button id="net-copylink">' + L2("Copy invite link", "کپی لینک دعوت") + '</button>');
+        body.querySelector("#net-copylink").onclick = () => navigator.clipboard && navigator.clipboard.writeText(link).then(() => say(L2("Link copied.", "لینک کپی شد.")));
+        say(L2("Waiting for your opponent to join…", "منتظر پیوستن حریف…"));
     }
     function showReady() {
-        html('<div>Connected. Pick your deck in the deck builder, then press Ready.</div><button id="net-ready">Ready</button>');
+        html('<div>' + L2("Connected. Press <b>Ready</b> to play with the deck currently selected in the deck builder.",
+                "متصل شد. برای بازی با دکی که اکنون در سازندهٔ دک انتخاب شده، <b>آماده</b> را بزنید.") + '</div>' +
+            '<div style="font-size:12px;color:#9a8756;margin:6px 0">' + L2("To change it first: Close this window, press LET\'S PLAY, pick your deck, then press Play online.",
+                "برای تغییر دک: این پنجره را ببندید، «LET\'S PLAY» را بزنید، دکتان را انتخاب کنید و سپس «بازی آنلاین» را بزنید.") + '</div>' +
+            '<button id="net-ready">' + L2("Ready", "آماده") + '</button>');
         body.querySelector("#net-ready").onclick = ready;
-        say(readyThem ? "Your opponent is ready." : "");
+        say(readyThem ? L2("Your opponent is ready.", "حریف شما آماده است.") : "");
     }
     window.NET.openLobby = () => {
         box.style.display = "flex";
@@ -479,36 +571,78 @@
     const anchor = document.getElementById("start-pvp-game");
     if (anchor) {
         const b = document.createElement("button");
-        b.id = "start-online-game"; b.className = anchor.className; b.textContent = "Play online";
+        b.id = "start-online-game"; b.className = anchor.className; b.textContent = L2("Play online", "بازی آنلاین");
         // the game places each start button by its id: put this one right of "Start PvP game"
         b.style.cssText = "position:absolute;top:94%;left:54.4%;height:3.5%;font-size:.98vw;border-radius:.5vw";
         b.onclick = NET.openLobby;
         anchor.parentNode.insertBefore(b, anchor.nextSibling);
     }
 
+    // --- "Copy deck code": a deck of this player can be saved in their account on the Telegram bot ---
+    if (anchor) {
+        const cb = document.createElement("button");
+        cb.id = "copy-deck-code"; cb.className = anchor.className; cb.textContent = L2("Copy deck code", "کپی کد دک");
+        cb.style.cssText = "position:absolute;top:94%;left:61.6%;height:3.5%;font-size:.98vw;border-radius:.5vw";
+        cb.onclick = async () => {
+            let code;
+            try { code = NET.deckCode(); } catch (e) { return NET.toast(e.message, 6000); }
+            const where = NET.config.botName ? L2("your private chat with @" + NET.config.botName, "چت خصوصی‌تان با @" + NET.config.botName)
+                                             : L2("your private chat with the Gwent bot", "چت خصوصی‌تان با ربات گوئنت");
+            try { await navigator.clipboard.writeText(code); NET.toast(L2("Deck code copied. Paste it in " + where + " to save the deck.", "کد دک کپی شد. آن را در " + where + " بفرستید تا دک ذخیره شود."), 7000); }
+            catch (e) { window.prompt(L2("Copy this deck code, then paste it in " + where + ":", "این کد دک را کپی کنید و در " + where + " بفرستید:"), code); }
+        };
+        anchor.parentNode.insertBefore(cb, anchor.nextSibling.nextSibling);
+    }
+    // a link from the bot can carry the player's chosen deck (?d=GWD1....): load it into the deck builder
+    const pDeck = qs.get("d");
+    if (pDeck) {
+        const loadIt = () => setTimeout(() => {
+            if (NET.loadDeckCode(pDeck)) NET.toast(L2("Your deck from Telegram is loaded.", "دک شما از تلگرام بارگذاری شد."), 6000);
+            else NET.toast(L2("The deck in this link could not be loaded; pick a deck in the deck builder.", "دک این لینک بارگذاری نشد؛ از سازندهٔ دک یکی انتخاب کنید."), 8000);
+        }, 900);
+        if (document.readyState === "complete") loadIt(); else window.addEventListener("load", loadIt);
+    }
+
     // --- connection ---
     function cleanup() { try { if (conn) conn.close(); } catch (e) { } try { if (peer) peer.destroy(); } catch (e) { } conn = peer = null; }
     function mkCode() { const a = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let s = ""; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
 
-    function createGame(attempt = 0) {
-        cleanup(); role = "host"; code = mkCode(); started = false; readyMe = readyThem = false; myDeck = theirDeck = null;
-        say("Connecting to the matchmaking server…");
-        peer = new Peer(PREFIX + code, { debug: 0 });
-        peer.on("open", () => showWaiting());
-        peer.on("connection", c => { if (conn && conn.open) { c.close(); return; } wire(c); });
-        peer.on("error", e => {
-            if (e.type === "unavailable-id" && attempt < 4) return createGame(attempt + 1);
-            say("Could not reach the matchmaking server (" + (e.type || e) + ").");
-        });
+    // fixed = a code handed out by the bot (a 5-letter string); otherwise a random code is made
+    function createGame(fixed) {
+        fixed = typeof fixed === "string" ? fixed : "";
+        let tries = 0;
+        const go = () => {
+            cleanup(); role = "host"; code = fixed || mkCode(); started = false; readyMe = readyThem = false; myDeck = theirDeck = null;
+            say(L2("Connecting to the matchmaking server…", "در حال اتصال به سرور بازی…"));
+            peer = new Peer(PREFIX + code, { debug: 0 });
+            peer.on("open", () => showWaiting());
+            peer.on("connection", c => { if (conn && conn.open) { c.close(); return; } wire(c); });
+            peer.on("error", e => {
+                if (e.type === "unavailable-id" && tries++ < 20) {          // code still held by an earlier session: wait and retry
+                    say(L2("Waiting for the table to be free…", "منتظر آزاد شدن میز…")); return setTimeout(go, fixed ? 3000 : 0);
+                }
+                say(L2("Could not reach the matchmaking server (", "اتصال به سرور بازی ممکن نشد (") + (e.type || e) + ").");
+            });
+        };
+        go();
     }
-    function joinGame(c) {
-        c = (c || "").trim().toUpperCase(); if (!c) return say("Type the 5-letter code first.");
-        cleanup(); role = "guest"; code = c; started = false; readyMe = readyThem = false; myDeck = theirDeck = null;
-        say("Connecting…");
-        peer = new Peer({ debug: 0 });
-        const timer = setTimeout(() => say("No answer. Check the code, and that the host is still waiting."), 20000);
-        peer.on("open", () => { const cn = peer.connect(PREFIX + code, { serialization: "json", reliable: true }); cn.on("open", () => clearTimeout(timer)); wire(cn); });
-        peer.on("error", e => { clearTimeout(timer); say(e.type === "peer-unavailable" ? "No game with that code." : "Connection problem (" + (e.type || e) + ")."); });
+    function joinGame(c, patient) {
+        c = (c || "").trim().toUpperCase(); if (!c) return say(L2("Type the 5-letter code first.", "ابتدا کد ۵ حرفی را بنویسید."));
+        let tries = 0;
+        const go = () => {
+            cleanup(); role = "guest"; code = c; started = false; readyMe = readyThem = false; myDeck = theirDeck = null;
+            say(tries ? L2("Waiting for the host to open the table…", "منتظر باز شدن میز توسط میزبان…") : L2("Connecting…", "در حال اتصال…"));
+            peer = new Peer({ debug: 0 });
+            const timer = setTimeout(() => { if (patient) retry(); else say(L2("No answer. Check the code, and that the host is still waiting.", "پاسخی نیامد. کد را بررسی کنید و ببینید میزبان هنوز منتظر است.")); }, 20000);
+            const retry = () => { clearTimeout(timer); if (!(conn && conn.open) && tries++ < 300) setTimeout(go, 3000); else say(L2("The host did not open the table. Ask them to reload their link.", "میزبان میز را باز نکرد. از او بخواهید لینکش را دوباره باز کند.")); };
+            peer.on("open", () => { const cn = peer.connect(PREFIX + code, { serialization: "json", reliable: true }); cn.on("open", () => clearTimeout(timer)); wire(cn); });
+            peer.on("error", e => {
+                clearTimeout(timer);
+                if (patient && (e.type === "peer-unavailable" || e.type === "network" || e.type === "server-error")) return retry();
+                say(e.type === "peer-unavailable" ? L2("No game with that code.", "بازی‌ای با این کد نیست.") : L2("Connection problem (", "مشکل اتصال (") + (e.type || e) + ").");
+            });
+        };
+        go();
     }
     function wire(c) {
         conn = c;
@@ -516,18 +650,18 @@
         if (c.open) opened(); else c.on("open", opened);
         c.on("data", raw => { const m = unchunk(raw); if (m) onMsg(m); });
         c.on("close", () => {
-            if (NET.on && !game.over) NET.banner("Your opponent disconnected.");
-            else say("Your opponent left.");
+            if (NET.on && !game.over) NET.banner(L2("Your opponent disconnected.", "حریف شما قطع شد."));
+            else say(L2("Your opponent left.", "حریف شما رفت."));
             conn = null;
         });
-        c.on("error", e => say("Connection error: " + (e && e.type || e)));
+        c.on("error", e => say(L2("Connection error: ", "خطای اتصال: ") + (e && e.type || e)));
     }
 
     // --- handshake ---
     function ready() {
         try { myDeck = NET.myDeck(); } catch (e) { return say(e.message); }
         readyMe = true; sendRaw({ t: "deck", d: myDeck });
-        say(readyThem ? "Starting…" : "Waiting for your opponent to press Ready…");
+        say(readyThem ? L2("Starting…", "در حال شروع…") : L2("Waiting for your opponent to press Ready…", "منتظر زدن دکمهٔ آماده توسط حریف…"));
         tryStart();
     }
     function tryStart() {
@@ -539,7 +673,7 @@
         NET.begin("host", myDeck, theirDeck, seed, code);
     }
     function onMsg(m) {
-        if (m.t === "deck") { theirDeck = m.d; readyThem = true; say(readyMe ? "Starting…" : "Your opponent is ready."); tryStart(); }
+        if (m.t === "deck") { theirDeck = m.d; readyThem = true; say(readyMe ? L2("Starting…", "در حال شروع…") : L2("Your opponent is ready.", "حریف شما آماده است.")); tryStart(); }
         else if (m.t === "start" && role === "guest") {
             started = true; box.style.display = "none";
             NET.begin("guest", m.hostDeck, m.guestDeck, m.seed, m.code || code);
@@ -551,15 +685,25 @@
         NET.on = false; NET.local = NET.remote = null; started = false; readyMe = readyThem = false; myDeck = theirDeck = null;
         const r = document.getElementById("net-report"); if (r) r.remove();
         const bn = document.getElementById("net-banner"); if (bn) bn.style.display = "none";
-        if (conn && conn.open) setTimeout(() => { showReady(); say("Rematch: pick a deck and press Ready."); box.style.display = "flex"; }, 400);
+        if (conn && conn.open) setTimeout(() => { showReady(); say(L2("Rematch: pick a deck and press Ready.", "بازی دوباره: یک دک انتخاب کنید و «آماده» را بزنید.")); box.style.display = "flex"; }, 400);
     }
     const origReturn = game.returnToCustomization.bind(game);
     game.returnToCustomization = function (...a) { const was = NET.on; const r = origReturn(...a); if (was) backToLobby(); return r; };
     const origRestart = game.restartGame.bind(game);
     game.restartGame = function (...a) { if (NET.on) { game.returnToCustomization(); return; } return origRestart(...a); };
 
-    // invite link: open the lobby straight away with the code filled in
-    if (qs.get("game")) {
+    // Link handed out by the Telegram bot: ?game=CODE&role=host|guest  -> connect by itself, no typing.
+    const pRole = qs.get("role"), pGame = (qs.get("game") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (pGame && (pRole === "host" || pRole === "guest")) {
+        const startAuto = () => {
+            box.style.display = "flex";
+            html('<div style="font-size:30px;letter-spacing:6px;font-weight:700">' + pGame + '</div><div style="margin-top:6px">' + (pRole === "host" ? L2("You are the <b>host</b>.", "شما <b>میزبان</b> هستید.") : L2("You are the <b>guest</b>.", "شما <b>مهمان</b> هستید.")) + '</div>');
+            if (pRole === "host") createGame(pGame); else joinGame(pGame, true);
+        };
+        if (document.readyState === "complete") setTimeout(startAuto, 300);
+        else window.addEventListener("load", () => setTimeout(startAuto, 300));
+    } else if (qs.get("game")) {
+        // plain invite link (no role): open the lobby with the code filled in
         document.addEventListener("click", function once() {
             document.removeEventListener("click", once, true);
             setTimeout(() => { if (!conn) { box.style.display = "flex"; showStart(); } }, 1500);
