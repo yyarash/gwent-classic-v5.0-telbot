@@ -383,6 +383,7 @@ def load_config(path=None):
     cfg.setdefault("game_hours", 12)              # an accepted game with no report at all is forgotten after this long
     cfg.setdefault("max_decks", 6)                # saved decks per player
     cfg.setdefault("elo_k", 32)                   # how fast ratings move (higher = faster)
+    cfg.setdefault("invite_photo", "invite_geralt.jpg")  # picture sent with a friend invite ("none" = text only)
     cfg.setdefault("db_path", os.path.join(BASE, "gwent.db"))
     if not cfg.get("token") or ":" not in cfg["token"]:
         raise SystemExit("config.json: 'token' is missing (get one from @BotFather).")
@@ -503,6 +504,28 @@ class Tg:
     def call(self, method, params=None, timeout=40):
         data = json.dumps(params or {}).encode("utf-8")
         req = urllib.request.Request(self.base + method, data=data, headers={"Content-Type": "application/json"})
+        return self._open(req, timeout)
+
+    def send_photo(self, chat_id, photo_path, caption, markup=None, timeout=40):
+        """sendPhoto with a local picture file, the invite text as its caption and the buttons under it."""
+        boundary = "gwent-" + os.urandom(12).hex()
+        fields = [("chat_id", str(chat_id)), ("caption", caption), ("parse_mode", "HTML")]
+        if markup:
+            fields.append(("reply_markup", json.dumps(markup)))
+        with open(photo_path, "rb") as fh:
+            photo = fh.read()
+        body = b""
+        for name, value in fields:
+            body += ("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n"
+                     % (boundary, name, value)).encode("utf-8")
+        body += ("--%s\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"%s\"\r\n"
+                 "Content-Type: image/jpeg\r\n\r\n" % (boundary, os.path.basename(photo_path))).encode("utf-8")
+        body += photo + ("\r\n--%s--\r\n" % boundary).encode("utf-8")
+        req = urllib.request.Request(self.base + "sendPhoto", data=body,
+                                     headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
+        return self._open(req, timeout)
+
+    def _open(self, req, timeout):
         try:
             with self.opener.open(req, timeout=timeout) as resp:
                 res = json.loads(resp.read().decode("utf-8"))
@@ -846,12 +869,22 @@ class Bot:
         return self.tg.call("sendMessage", p)
 
     def edit(self, chat_id, msg_id, text, markup=None):
-        p = {"chat_id": chat_id, "message_id": msg_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True,
-             "reply_markup": markup or {"inline_keyboard": []}}
+        markup = markup or {"inline_keyboard": []}
+        p = {"chat_id": chat_id, "message_id": msg_id, "text": text, "parse_mode": "HTML",
+             "disable_web_page_preview": True, "reply_markup": markup}
         try:
             return self.tg.call("editMessageText", p)
         except TgError as e:
-            if "not modified" not in e.description:
+            if "no text in the message to edit" in (e.description or ""):
+                # a picture message (the friend invite): its text lives in the caption
+                try:
+                    return self.tg.call("editMessageCaption",
+                                        {"chat_id": chat_id, "message_id": msg_id, "caption": text,
+                                         "parse_mode": "HTML", "reply_markup": markup})
+                except TgError as e2:
+                    if "not modified" not in (e2.description or ""):
+                        log.warning("edit failed: %s", e2)
+            elif "not modified" not in (e.description or ""):
                 log.warning("edit failed: %s", e)
 
     def answer(self, cb_id, text="", alert=False):
@@ -1321,17 +1354,34 @@ class Bot:
         same challenge always shows the same opener and different challenges vary."""
         return self.tt(chat_id, "invite_line_%d" % (sum(code.encode()) % 4 + 1))
 
+    def invite_photo_path(self):
+        """The Geralt picture that rides along with a friend invite, or None for a text-only invite."""
+        name = (self.cfg.get("invite_photo", "invite_geralt.jpg") or "").strip()
+        if not name or name.lower() == "none":
+            return None
+        path = name if os.path.isabs(name) else os.path.join(BASE, name)
+        return path if os.path.isfile(path) else None
+
     def invite_friend(self, chat_id, user, fid):
-        """Send a Witcher-flavoured challenge straight into a friend's DM. If they never started the
-        bot, Telegram refuses the DM: fall back to a shareable invite link."""
+        """Send a Witcher-flavoured challenge straight into a friend's DM, Geralt's picture
+        on top of it when there is one. If they never started the bot, Telegram refuses the
+        DM: fall back to a shareable invite link."""
         code = self.new_dm_game(user, fid, self.store.name(fid))
         text = self.tt(fid, "invite_text", host=mention(user["id"], user_name(user)), line=self.invite_line(fid, code))
         markup = {"inline_keyboard": [[{"text": self.tt(fid, "btn_accept"), "callback_data": "acc:" + code},
                                        {"text": self.tt(fid, "btn_cancel"), "callback_data": "can:" + code}]]}
-        try:
-            sent = self.send(fid, text, markup)
-        except TgError:
-            sent = None
+        sent = None
+        photo = self.invite_photo_path()
+        if photo:
+            try:
+                sent = self.tg.send_photo(fid, photo, text, markup)
+            except Exception:
+                sent = None      # the picture is decoration; the invite itself must still arrive
+        if not sent:
+            try:
+                sent = self.send(fid, text, markup)
+            except TgError:
+                sent = None
         if sent:
             self.store.run("UPDATE games SET msg_id=? WHERE code=?", (sent["message_id"], code))
             return self.send(chat_id, self.tt(chat_id, "invite_sent", friend=mention(fid, self.store.name(fid))))

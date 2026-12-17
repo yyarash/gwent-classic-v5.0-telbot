@@ -7,5 +7,6 @@
   "auto_confirm_hours": 12,
   "game_hours": 12,
   "max_decks": 6,
-  "elo_k": 32
+  "elo_k": 32,
+  "invite_photo": "invite_geralt.jpg"
 }
