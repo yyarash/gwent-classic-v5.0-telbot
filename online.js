@@ -594,11 +594,13 @@
         anchor.parentNode.insertBefore(cb, anchor.nextSibling.nextSibling);
     }
 
-    // --- "Save deck to Telegram": copy the code, open the bot (it asks for the paste),
-    // then offer what to play next — computer right here, or online back in the bot ---
-    // (a web page cannot push the code into the bot by itself: a Telegram deep link
-    // carries 64 characters at most and a deck code is about 85, so the paste is the one step)
-    function showAfterSave(code) {
+    // --- "Save deck to Telegram": open the bot with the whole deck inside the start link (decklink.js, about
+    // 15-30 characters), so one tap on Start saves it; then offer what to play next — computer right here, or
+    // online back in the bot ---
+    // (the long GWD1 code is about 85 characters and a start link holds 64, so it cannot ride in the link: it is
+    // still copied, and the old way — paste it in the bot chat — is used when no bot name is known or the deck
+    // cannot be packed)
+    function showAfterSave(code, linked) {
         let p = document.getElementById("deck-after-save");
         if (!p) {
             p = document.createElement("div");
@@ -606,14 +608,14 @@
             p.style.cssText = "display:none;position:fixed;inset:0;z-index:99993;background:rgba(0,0,0,.82);align-items:center;justify-content:center;font-family:sans-serif;color:#e8c26a";
             p.innerHTML = "<div style='background:#241d12;border:1px solid #8a6a22;border-radius:12px;padding:22px 26px;max-width:88vw;text-align:center'>" +
                 "<h3 style='margin:0 0 6px 0;color:#e8c26a'>" + L2("Your deck is ready — what next?", "دک شما آماده است — بعد چه؟") + "</h3>" +
-                "<p style='margin:0 0 14px 0;color:#cbb26a;font-size:14px'>" + L2("Paste the code in the bot chat to save it as your default deck.", "کد را در چت ربات بفرستید تا دک پیش‌فرض‌تان شود.") + "</p>" +
+                "<p id='das-note' style='margin:0 0 14px 0;color:#cbb26a;font-size:14px'></p>" +
                 "<button id='das-ai' style='background:#e1b95a;color:#1c1710;border:0;border-radius:8px;padding:10px 18px;font:700 15px sans-serif;margin:4px;cursor:pointer'>" + L2("🤖 Play with the computer", "🤖 بازی با کامپیوتر") + "</button>" +
                 "<button id='das-online' style='background:#e1b95a;color:#1c1710;border:0;border-radius:8px;padding:10px 18px;font:700 15px sans-serif;margin:4px;cursor:pointer'>" + L2("⚔️ Play online", "⚔️ بازی آنلاین") + "</button><br>" +
                 "<button id='das-close' style='background:#3a3122;color:#e8c26a;border:1px solid #8a6a22;border-radius:8px;padding:8px 16px;font:600 14px sans-serif;margin:8px 4px 0 4px;cursor:pointer'>" + L2("Keep editing", "ادامهٔ ویرایش") + "</button></div>";
             document.body.appendChild(p);
             p.querySelector("#das-ai").onclick = () => {
                 const q = new URLSearchParams(location.search);
-                q.set("ai", "1"); q.set("d", code); q.delete("edit");
+                q.set("ai", "1"); q.set("d", p._code); q.delete("edit");
                 location.href = location.pathname + "?" + q.toString();
             };
             p.querySelector("#das-online").onclick = () => {
@@ -624,6 +626,10 @@
             };
             p.querySelector("#das-close").onclick = () => { p.style.display = "none"; };
         }
+        p._code = code;                                   // the latest saved deck, for "Play with the computer"
+        p.querySelector("#das-note").textContent = linked
+            ? L2("In the bot chat, tap Start so it saves this as your default deck.", "در چت ربات روی Start بزنید تا این دک، دک پیش‌فرض‌تان شود.")
+            : L2("Paste the code in the bot chat to save it as your default deck.", "کد را در چت ربات بفرستید تا دک پیش‌فرض‌تان شود.");
         p.style.display = "flex";
     }
     if (anchor) {
@@ -631,9 +637,20 @@
         sb.id = "save-deck-telegram"; sb.className = anchor.className; sb.textContent = L2("Save deck to Telegram", "ذخیرهٔ دک در تلگرام");
         sb.style.cssText = "position:absolute;top:94%;left:68.8%;height:3.5%;font-size:.98vw;border-radius:.5vw";
         sb.onclick = async () => {
-            let code;
-            try { code = NET.deckCode(); } catch (e) { return NET.toast(e.message, 6000); }
+            let code, deck;
+            try { deck = NET.myDeck(); code = NET.deckToCode(deck); } catch (e) { return NET.toast(e.message, 6000); }
             const bot = NET.config.botName;
+            // the whole deck fits in a Telegram start link (decklink.js): open the bot with it, one tap, no paste.
+            // window.open comes first, straight from the click, so browsers do not block it; the long code is only
+            // copied as a spare in case the bot does not answer.
+            const link = bot && window.GwentDeckLink ? GwentDeckLink.encode(factions, card_dict, deck) : null;
+            if (link) {
+                window.open("https://t.me/" + bot + "?start=d_" + link, "_blank");
+                try { navigator.clipboard.writeText(code).catch(() => { }); } catch (e) { }
+                NET.toast(L2("Opening Telegram: tap Start so the bot saves your deck. (If nothing happens, paste the copied code in the bot chat.)",
+                             "تلگرام باز می‌شود: روی Start بزنید تا ربات دک را ذخیره کند. (اگر اتفاقی نیفتاد، کد کپی‌شده را در چت ربات بفرستید.)"), 8000);
+                return showAfterSave(code, true);
+            }
             const openBot = () => { if (bot) window.open("https://t.me/" + bot + "?start=save", "_blank"); };
             const where = bot ? L2("your private chat with @" + bot, "چت خصوصی‌تان با @" + bot)
                               : L2("your private chat with the Gwent bot", "چت خصوصی‌تان با ربات گوئنت");

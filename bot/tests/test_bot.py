@@ -85,11 +85,8 @@ def make_deck(bot, faction_key, units=24, specials=4, extra=0):
 def main():
     fake = FakeTelegram()
     tmp = tempfile.mkdtemp()
-    with open(os.path.join(tmp, "invite.jpg"), "wb") as fh:
-        fh.write(b"\xff\xd8\xff\xe0fake-jpeg-for-tests")     # the Geralt invite picture (contents don't matter here)
     cfg = {"token": fake.token, "pages_url": "https://example.github.io/gwent/", "api_base": fake.url, "proxy": "",
-           "challenge_minutes": 15, "auto_confirm_hours": 12, "game_hours": 12, "db_path": os.path.join(tmp, "t.db"),
-           "invite_photo": os.path.join(tmp, "invite.jpg")}
+           "challenge_minutes": 15, "auto_confirm_hours": 12, "game_hours": 12, "db_path": os.path.join(tmp, "t.db")}
     bot = gwentbot.Bot(cfg)
     for uid, nm in ((1, "Arash"), (2, "Babak"), (3, "Cyrus")):      # these players already chose English
         bot.store.remember_name(uid, nm)
@@ -151,8 +148,6 @@ def main():
     fake.tap(B, "cf:" + code)
     final = wait(lambda: next((s for s in fake.sent if s["chat_id"] == GROUP and "wins" in s["text"]), None), "result posted in the group")
     check("Arash" in final["text"] and "2 – 0" in final["text"], "group result names the winner and round score")
-    check("Passiflora" in final["text"] and "Not bad" in final["text"],
-          "the result is flavoured: Passiflora for the winner, a kind word for the loser")
     check("Northern Realms" in final["text"] and "Round 2:  6" in final["text"], "faction and rounds shown")
     check(bot.store.game(code)["state"] == "confirmed", "game confirmed")
 
@@ -186,9 +181,6 @@ def main():
     fake.say(A, A["id"], "/start " + p2, group=False)
     f2 = wait(lambda: next((s for s in fake.sent if s["chat_id"] == GROUP and "🏆" in s["text"] and "Arash" in s["text"] and s is not final), None), "matching reports record the result")
     check("Round 2:  7  =  7" in f2["text"], "a drawn round is shown")
-    draw_text = bot.describe(bot.store.game(code2), {"winner": "D", "rounds": [(5, 5), (3, 3)],
-                                                     "fac": None, "lead": None, "best": None}, GROUP)
-    check("Nilfgaard" in draw_text, "a drawn result is flavoured with the Nilfgaard tie rule")
 
     # --- 7. disagreement
     m3, code3 = new_challenge(fake, A)
@@ -230,7 +222,6 @@ def main():
     fake.say(C, C["id"], "/start", group=False)
     wait(lambda: any("Welcome, <b>Cyrus</b>" in s["text"] for s in fake.sent[n:]), "welcome")
     check(any("rating 1000" in s["text"] for s in fake.sent[n:]), "new player gets a welcome and an account")
-    check(any("White Orchard" in s["text"] for s in fake.sent[n:]), "the welcome name-checks the White Orchard tavern")
     realms, (rf, rl, rc) = make_deck(bot, "realms")
     monsters, _ = make_deck(bot, "monsters", units=26)
     check(len(realms) < 200, "deck codes are short enough to paste (%d characters)" % len(realms))
@@ -280,6 +271,35 @@ def main():
     r = say_private(A, other)
     check("maximum" in r["text"], "the deck limit is enforced")
     bot.cfg["max_decks"] = 6
+
+    # --- compact deck links: "Save deck to Telegram" in the game opens t.me/<bot>?start=d_<deck>, one tap saves it
+    bot.store.remember_name(5, "Eli")
+    bot.store.set_lang_user(5, "en")
+    E = fake.user(5, "Eli")
+    link_r = gwentbot.link_encode(bot.cards, gwentbot.decode_deck(realms)[0])
+    link_m = gwentbot.link_encode(bot.cards, gwentbot.decode_deck(monsters)[0])
+    check(link_r and link_m and len(link_r) <= 62 and len(link_m) <= 62, "deck links fit a start link (%d and %d characters)" % (len(link_r), len(link_m)))
+    r = say_private(E, "/start d_" + link_r)
+    check("Saved as deck #1" in r["text"] and "now your active deck" in r["text"], "a deck link saves the deck as the default")
+    check(bot.store.active_deck(5)["code"] == realms, "the deck saved from the link is the one the game made")
+    r = say_private(E, "/start d_" + link_m)
+    check("Saved as deck #2" in r["text"] and bot.store.active_deck(5)["code"] == monsters, "a second deck link becomes the default straight away")
+    r = say_private(E, "/start d_" + link_r)
+    check("already have this deck" in r["text"] and bot.store.active_deck(5)["code"] == realms, "the same deck link is not saved twice, but becomes the default again")
+    check(5 not in bot.pending_save, "a deck link does not leave the bot waiting for a paste")
+    r = say_private(E, "/start d_" + link_m[:-2])
+    check("❌" in r["text"] and "does not match" in r["text"], "a damaged deck link is refused with a clear message")
+    check(len(bot.store.decks(5)) == 2 and 5 not in bot.pending_save, "a refused link saves nothing and leaves no paste waiting")
+    small_link = gwentbot.link_encode(bot.cards, gwentbot.decode_deck(small)[0])
+    r = say_private(E, "/start d_" + small_link)
+    check("at least 22 unit cards" in r["text"] and len(bot.store.decks(5)) == 2 and 5 not in bot.pending_save, "a deck link with too few units is refused by the same deck rules")
+    empty_link = gwentbot.link_encode(bot.cards, {"faction": 0, "leader": gwentbot.link_layout(bot.cards, 0)[0][0], "cards": []})
+    r = say_private(E, "/start d_" + empty_link)
+    check("at least 22 unit cards" in r["text"] and len(bot.store.decks(5)) == 2, "an empty deck link says why it is refused")
+    n = len(fake.sent)
+    fake.say(E, GROUP, "/start d_" + link_m)
+    time.sleep(0.4)
+    check(len(bot.store.decks(5)) == 2 and bot.store.active_deck(5)["code"] == realms, "a deck link sent in a group does nothing")
 
     # the chosen deck travels inside the private game link
     m6, code6 = new_challenge(fake, B)
@@ -471,32 +491,12 @@ def main():
     fake.tap(A, "pv:fo:2", chat=A["id"], msg_id=pick["message_id"])
     wait(lambda: len(fake.sent) > n, "invite sent")
     inv = next(s for s in fake.sent[n:] if s["chat_id"] == B["id"])
-    check(inv.get("photo"), "the invite carries the Geralt picture, with the invite text as its caption")
-    check(any(l in inv["text"] for l in ("Up for a few rounds of Gwent?", "How about a round of Gwent?",
-                                        "Let's lay 'em down.", "You ever play gwent?")),
-          "the invite is a Witcher-flavoured DM with one of Geralt's four Gwent invitations")
-    # the opener rotates: four codes chosen to land in each of the four buckets
-    check((bot.invite_line(B["id"], "d"), bot.invite_line(B["id"], "a"), bot.invite_line(B["id"], "b"),
-           bot.invite_line(B["id"], "c")) ==
-          ("Up for a few rounds of Gwent?", "How about a round of Gwent?", "Let's lay 'em down.",
-           "Just... curious. You ever play gwent?"),
-          "the invite opener rotates across all four lines")
+    check("Up for a few rounds of Gwent?" in inv["text"], "the invite is a Witcher-flavoured DM")
     codeF = inv["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
     check(any("Invite sent to" in s["text"] for s in fake.sent[n:]), "the host is told the invite went out")
     n = len(fake.sent)
     fake.tap(B, "acc:" + codeF, chat=B["id"], msg_id=inv["message_id"])
     wait(lambda: bot.store.game(codeF)["state"] == "accepted", "friend accepted the DM invite")
-    check(any("Hmm" in e["text"] and "Lay 'em out" in e["text"] for e in fake.edits),
-          "accepting answers with Geralt's line")
-    check(any(e.get("caption_edit") for e in fake.edits),
-          "accepting a picture invite edits its caption")
-    # without the picture file (or with it switched off) the invite is text-only again
-    keep_photo = bot.cfg["invite_photo"]
-    bot.cfg["invite_photo"] = os.path.join(tmp, "missing.jpg")
-    check(bot.invite_photo_path() is None, "a missing picture file means a text-only invite")
-    bot.cfg["invite_photo"] = "none"
-    check(bot.invite_photo_path() is None, "the picture can be switched off")
-    bot.cfg["invite_photo"] = keep_photo
     check(any(s["chat_id"] == A["id"] and "accepted your challenge" in s["text"] for s in fake.sent[n:]),
           "the host is told when the friend accepts")
     r = say_private(B, "/start g_" + codeF)
@@ -532,8 +532,6 @@ def main():
     check(sd == ["sd:0", "sd:1", "sd:2", "sd:3", "sd:4", "sd:skip"], "the five starter decks are offered, plus decide later")
     labels = [b["text"] for row in q["reply_markup"]["inline_keyboard"] for b in row]
     check(any("Monsters" in t for t in labels) and any("Skellige" in t for t in labels), "the buttons name the factions")
-    check("Five armies, five ways to win" in q["text"] and "Northern Realms draws a card" in q["text"],
-          "the deck question teaches the five faction perks")
     fake.tap(H, "sd:2", chat=H["id"], msg_id=q["message_id"])          # Monsters
     wait(lambda: bot.store.decks(11), "chosen deck saved")
     d = bot.store.decks(11)[0]

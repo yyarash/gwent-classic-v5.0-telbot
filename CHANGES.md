@@ -189,3 +189,23 @@ Reason / notes:
 - Known limits: a real folder picker does not exist in Safari or Firefox, so there the save is in the browser's private on-device storage, not a visible folder; on Chrome/Edge the browser still asks once per visit to allow reading the picked folder; switching quality downloads the new tier's files and leaves the old tier's files in place (they are not deleted yet).
 - Tested: node --check on storage.js, offline.js, sw.js; tests/test_storage.js (manifest totals, marker, migration); tests/test_offline.js (first visit, full download + marker, second visit, stream, migration). Not tested: a real browser — the folder picker, the service worker reading a picked folder, and the one-tap permission renewal need checking on a real phone/desktop.
 - Double-check on the next build: open the game in Chrome on Android/Windows, choose Save once, pick a folder, confirm a Gwent folder appears with the files; close and reopen the game and confirm no download prompt and no re-download; try the same in Safari/iOS and confirm it saves on-device instead.
+
+## 2026-12-18T00:10:00+03:30
+Baseline: the saved-deck flow (Save deck to Telegram copies a GWD1 code and the player pastes it in the bot)
+
+Summary: "Save deck to Telegram" now opens the bot with the whole deck inside the start link, so one tap on Start saves it as the default deck. No clipboard and no paste. The old copy-and-paste way stays as the fallback.
+
+Changed files:
+- decklink.js (new): packs a deck into 15-30 characters (a Telegram start link holds 64 at most). The deck is written inside its faction's own card pool: faction (4 bits), leader number (3), a 12-bit check of the faction's card list, one bit per pool card, and copies-1 for cards that allow several. The text is "1" + the bits as base64url. The check makes a link made for a different card list fail instead of saving the wrong cards. Loadable in Node for tests.
+- online.js: "Save deck to Telegram" opens https://t.me/<bot>?start=d_<link> (window.open runs straight from the click, so mobile browsers do not block it), copies the long code as a spare, and shows a note saying to tap Start. With no bot name known, or a deck that cannot be packed, it works as before (copy the code, open the bot, paste). The "what next" box now uses the latest saved deck for "Play with the computer" (before, it kept the first one).
+- index.html: decklink.js loaded before online.js.
+- bot/gwentbot.py: link_layout / link_encode / link_decode (the same rules as decklink.js); /start d_<text> saves the deck through the same checks as a pasted code (faction pool, copy limits, at least 22 units, at most 10 specials) and makes it the default; a damaged or out-of-date link gets a clear message in English and Persian (er_linkbad); a link never leaves the bot waiting for a paste.
+- bot/tests/test_decklink.py (new), bot/tests/decklink_fixtures.json (new), tests/test_decklink.js (new): the game page and the bot are checked against each other on 105 decks (every faction: a full pool at maximum copies, one of everything, random decks, a tiny deck, an empty deck), including that both sides pack the same deck to identical text.
+- bot/tests/test_bot.py: 11 new checks (a link saves the default deck, a second link replaces the default, the same link is not duplicated, damaged / too-small / empty links are refused with a reason, a link in a group does nothing).
+- bot/README.md: new flow, new command row, and the card-list refresh steps.
+
+Reason / notes:
+- The longest link any faction can make is 27 characters (limit 62 after the "d_"), so even a full pool of the largest faction fits.
+- Tested: node tests/test_decklink.js (1,767 checks), python bot/tests/test_decklink.py (519), python bot/tests/test_bot.py (147, was 136), the existing storage and offline tests; and in headless Chromium the real button was clicked: it opened https://t.me/TestBot?start=d_1AMP-AL7fc8VcA, and without a bot name it fell back to the old way.
+- Not tested: a real Telegram client. Please check on phone and desktop that tapping the link opens the bot and saves the deck, both for a player who has never started the bot and for one who already has (Telegram may show a Start button instead of sending it by itself). python bot/tests/test_proxy.py has one failing check in this build environment (it has proxy variables set); it fails the same way on the commit before this change.
+- If the card list changes, links made before the change no longer match (the bot says so); run node tools/export_cards.js and node tests/test_decklink.js --write.

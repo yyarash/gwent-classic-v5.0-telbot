@@ -83,15 +83,11 @@ _TEXTS = [
      "پس از پایان بازی، در صفحهٔ بازی دکمهٔ «گزارش نتیجه به تلگرام» را بزنید."),
     ("welcome",
      "👋 Welcome, <b>{name}</b>! Your Gwent account is ready (rating {rating}).\n\n"
-     "Aldert Geert taught Geralt in a White Orchard tavern — now it's your turn. "
-     "Pick a deck, and let's lay 'em down.\n\n"
      "• /me - your rating, record and history\n"
      "• /decks - your saved decks\n"
      "• Save a deck: in the game press <i>Copy deck code</i>, then paste the code here.\n"
      "• Challenge your group with /gwent in the group chat.\n\n/help shows everything.",
      "👋 خوش آمدید، <b>{name}</b>! حساب گوئنت شما آماده است (امتیاز {rating}).\n\n"
-     "آلدرت گرت در میخانهٔ وایت اورچارد به گرالت گوئنت یاد داد — حالا نوبت شماست. "
-     "یک دک انتخاب کنید و کارت‌ها را بگذاریم روی میز.\n\n"
      "• /me - امتیاز، سابقه و تاریخچهٔ شما\n"
      "• /decks - دک‌های ذخیره‌شدهٔ شما\n"
      "• ذخیرهٔ دک: در بازی دکمهٔ «کپی کد دک» (Copy deck code) را بزنید و کد را اینجا بفرستید.\n"
@@ -116,9 +112,9 @@ _TEXTS = [
     ("own_challenge", "You can't accept your own challenge.", "نمی‌توانید چالش خودتان را قبول کنید."),
     ("someone_else", "This challenge is for someone else.", "این چالش برای شخص دیگری است."),
     ("accepted_text",
-     "Hmm… Why not. Lay 'em out.\n\n⚔️ {host} vs {guest}\n\nBoth players: tap the button to get your private game link, then open it on the device "
+     "⚔️ {host} vs {guest}\n\nBoth players: tap the button to get your private game link, then open it on the device "
      "you will play on. The host opens first.",
-     "هوم… چرا که نه. کارت‌ها را رو کنید.\n\n⚔️ {host} در برابر {guest}\n\nهر دو بازیکن: دکمه را بزنید تا لینک خصوصی بازی‌تان را بگیرید و آن را روی دستگاهی که "
+     "⚔️ {host} در برابر {guest}\n\nهر دو بازیکن: دکمه را بزنید تا لینک خصوصی بازی‌تان را بگیرید و آن را روی دستگاهی که "
      "با آن بازی می‌کنید باز کنید. میزبان اول باز می‌کند."),
     ("btn_get_link", "🎮 Get my game link", "🎮 دریافت لینک بازی من"),
     ("btn_cancel_game", "✖ Cancel game", "✖ لغو بازی"),
@@ -127,17 +123,9 @@ _TEXTS = [
      "🃏 {name} is new here, so I gave them a starter deck ({faction}) — they can change it later with /decks.",
      "🃏 {name} تازه‌وارد است، پس یک دک آغازین ({faction}) به او دادم — بعداً با /decks می‌تواند آن را عوض کند."),
     ("starter_pick",
-     "🃏 <b>Choose your default deck</b>\n\n"
-     "Five armies, five ways to win. Northern Realms draws a card after every round won; "
-     "Nilfgaard never loses a tie; Scoia'tael picks who starts; Monsters never truly leave; "
-     "Skellige rises again in round three.\n\n"
-     "Every game link I send you carries your chosen deck. "
+     "🃏 <b>Choose your default deck</b>\n\nEvery game link I send you carries your chosen deck. "
      "Pick one of the five starter decks to begin with — you can build and save your own decks later with /decks.",
-     "🃏 <b>دک پیش‌فرضتان را انتخاب کنید</b>\n\n"
-     "پنج ارتش، پنج راه برای بردن. پادشاهی‌های شمال بعد از هر راندی که ببرد یک کارت می‌کشد؛ "
-     "امپراتوری نیلفگارد هیچ‌وقت مساوی را نمی‌بازد؛ اسکویاتل انتخاب می‌کند چه کسی شروع کند؛ "
-     "هیولاها هیچ‌وقت واقعاً نمی‌روند؛ اسکلیگه در راند سوم دوباره برمی‌خیزد.\n\n"
-     "هر لینک بازی که برایتان می‌فرستم دک انتخابی شما را دارد. "
+     "🃏 <b>دک پیش‌فرضتان را انتخاب کنید</b>\n\nهر لینک بازی که برایتان می‌فرستم دک انتخابی شما را دارد. "
      "برای شروع یکی از پنج دک آغازین را انتخاب کنید — بعداً با /decks می‌توانید دک‌های خودتان را بسازید و ذخیره کنید."),
     ("starter_chosen",
      "🃏 <b>{name}</b> is now your default deck.\n\nIt will be in every game link I send you. "
@@ -194,18 +182,11 @@ _TEXTS = [
     ("friend_pick",
      "⚔️ <b>Who do you want to challenge?</b>\n\nPick someone you've played with, or send me their @username.",
      "⚔️ <b>چه کسی را می‌خواهید به چالش بکشید؟</b>\n\nیکی از کسانی را که با او بازی کرده‌اید انتخاب کنید، یا نام کاربری‌اش (@username) را برایم بفرستید."),
-    # the invite opener rotates between four of Geralt's Gwent invitations,
-    # so the DM doesn't read the same every time (a Geralt picture will ride
-    # along with it once Michael sends one)
-    ("invite_line_1", "Up for a few rounds of Gwent?", "چند دست گوئنت بازی می‌کنی؟"),
-    ("invite_line_2", "How about a round of Gwent?", "یک دست گوئنت چطور است؟"),
-    ("invite_line_3", "Let's lay 'em down.", "کارت‌ها را بگذاریم روی میز."),
-    ("invite_line_4", "Just... curious. You ever play gwent?", "فقط… کنجکاوم. تا حالا گوئنت بازی کردی؟"),
     ("invite_text",
-     "🃏 <b>{line}</b>\n\n{host} challenges you to a game of Gwent. The cards are shuffled, "
+     "🃏 <b>Up for a few rounds of Gwent?</b>\n\n{host} challenges you to a game of Gwent. The cards are shuffled, "
      "the coin is in the air, and the tavern table is waiting.\n\n"
      "Tap <b>Accept</b> below — if you've never played, I'll give you a starter deck and your game link right away.",
-     "🃏 <b>{line}</b>\n\n{host} شما را به یک بازی گوئنت دعوت کرده است. کارت‌ها بر زده شده‌اند، "
+     "🃏 <b>چند دست گوئنت بازی می‌کنی؟</b>\n\n{host} شما را به یک بازی گوئنت دعوت کرده است. کارت‌ها بر زده شده‌اند، "
      "سکه در هواست و میز میخانه منتظر است.\n\n"
      "دکمهٔ <b>قبول</b> را بزنید — اگر تا حالا بازی نکرده‌اید، یک دک آغازین و لینک بازی‌تان را بلافاصله می‌دهم."),
     ("invite_sent", "✅ Invite sent to {friend}. I'll let you know when they accept.", "✅ دعوت برای {friend} فرستاده شد. وقتی قبول کرد خبرتان می‌کنم."),
@@ -250,12 +231,6 @@ _TEXTS = [
     ("res_draw", "🤝 <b>A draw</b> between {host} and {guest}", "🤝 <b>مساوی</b> بین {host} و {guest}"),
     ("res_round", "Round {i}:  {a}  {mark}  {b}", "راند {i}:  {a}  {mark}  {b}"),
     ("res_best", "⭐ Strongest card on the board: <b>{card}</b> ({power})", "⭐ قوی‌ترین کارت روی میز: <b>{card}</b> ({power})"),
-    ("res_win_flavour", "Two rounds, and the table is yours. The Passiflora would be proud — one step closer to Gwent Master.",
-     "دو راند و میز مال شماست. پاسیفلورا به شما افتخار می‌کند — یک قدم به استاد گوئنت نزدیک‌تر."),
-    ("res_lose_flavour", "Not bad, {name}. Not bad at all — the cards were against you this time.",
-     "بد نبود، {name}. اصلاً بد نبود — این بار کارت‌ها با تو نبودند."),
-    ("res_draw_flavour", "A draw! Both gems spent, neither table taken — only Nilfgaard would have won that one.",
-     "مساوی! هر دو گوهر خرج شد و هیچ میزی گرفته نشد — فقط نیلفگارد بود که آن را می‌برد."),
     ("res_unconfirmed", "(Reported by one player; the other did not answer.)", "(توسط یک بازیکن گزارش شد؛ دیگری پاسخ نداد.)"),
     ("res_finished", "⚔️ {host} vs {guest} - finished.", "⚔️ {host} در برابر {guest} - تمام شد."),
     ("rating_line", "📈 {h} {hr} ({hd})  ·  {g} {gr} ({gd})", "📈 {h} {hr} ({hd})  ·  {g} {gr} ({gd})"),
@@ -345,6 +320,10 @@ _TEXTS = [
     ("er_incomplete", "The deck code is incomplete. Copy all of it again.", "کد دک ناقص است. همهٔ آن را دوباره کپی کنید."),
     ("er_damaged", "The deck code is damaged (a character is missing or wrong). Copy it again.",
      "کد دک خراب است (یک نویسه کم یا اشتباه است). دوباره کپی کنید."),
+    ("er_linkbad", "This deck link does not match my card list (it may be damaged or from an older version of the game). "
+                   "Open the game and press Save deck to Telegram again.",
+     "این لینک دک با فهرست کارت‌های من نمی‌خواند (ممکن است خراب باشد یا از نسخهٔ قدیمی‌تر بازی باشد). "
+     "بازی را باز کنید و دوباره «ذخیرهٔ دک در تلگرام» را بزنید."),
     ("pr_unknown_faction", "Unknown faction.", "جناح ناشناخته."),
     ("pr_unknown_leader", "Unknown leader.", "رهبر ناشناخته."),
     ("pr_bad_leader", "{name} cannot lead a {faction} deck.", "{name} نمی‌تواند رهبر دک {faction} باشد."),
@@ -383,7 +362,6 @@ def load_config(path=None):
     cfg.setdefault("game_hours", 12)              # an accepted game with no report at all is forgotten after this long
     cfg.setdefault("max_decks", 6)                # saved decks per player
     cfg.setdefault("elo_k", 32)                   # how fast ratings move (higher = faster)
-    cfg.setdefault("invite_photo", "invite_geralt.jpg")  # picture sent with a friend invite ("none" = text only)
     cfg.setdefault("db_path", os.path.join(BASE, "gwent.db"))
     if not cfg.get("token") or ":" not in cfg["token"]:
         raise SystemExit("config.json: 'token' is missing (get one from @BotFather).")
@@ -504,28 +482,6 @@ class Tg:
     def call(self, method, params=None, timeout=40):
         data = json.dumps(params or {}).encode("utf-8")
         req = urllib.request.Request(self.base + method, data=data, headers={"Content-Type": "application/json"})
-        return self._open(req, timeout)
-
-    def send_photo(self, chat_id, photo_path, caption, markup=None, timeout=40):
-        """sendPhoto with a local picture file, the invite text as its caption and the buttons under it."""
-        boundary = "gwent-" + os.urandom(12).hex()
-        fields = [("chat_id", str(chat_id)), ("caption", caption), ("parse_mode", "HTML")]
-        if markup:
-            fields.append(("reply_markup", json.dumps(markup)))
-        with open(photo_path, "rb") as fh:
-            photo = fh.read()
-        body = b""
-        for name, value in fields:
-            body += ("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n"
-                     % (boundary, name, value)).encode("utf-8")
-        body += ("--%s\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"%s\"\r\n"
-                 "Content-Type: image/jpeg\r\n\r\n" % (boundary, os.path.basename(photo_path))).encode("utf-8")
-        body += photo + ("\r\n--%s--\r\n" % boundary).encode("utf-8")
-        req = urllib.request.Request(self.base + "sendPhoto", data=body,
-                                     headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
-        return self._open(req, timeout)
-
-    def _open(self, req, timeout):
         try:
             with self.opener.open(req, timeout=timeout) as resp:
                 res = json.loads(resp.read().decode("utf-8"))
@@ -719,6 +675,126 @@ def encode_deck(deck):
     return s + code_check(s)
 
 
+# --- compact deck links:  t.me/<bot>?start=d_<text>  (made by GwentDeckLink.encode in decklink.js)
+# A start link holds 64 characters at most, so the deck is packed inside its faction's own card pool:
+# faction (4 bits) | leader number (3) | check (12) | one bit per pool card | copies-1 for cards that allow several.
+# The text is "1" + the bits as base64url. The check covers the faction, its leaders and the whole pool with
+# copy limits, so a link made for an older card list is refused instead of saving the wrong cards.
+LINK_B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+LINK_VERSION = "1"
+LINK_MAX = 62                                   # 64 minus the "d_" in front
+
+
+def link_layout(cards, fi):
+    """(leaders, pool, check) for faction number fi; the same rules as validate_deck and decklink.js"""
+    fkey = cards.factions[fi][0]
+    unavailable = set(cards.factions[fi][2] if len(cards.factions[fi]) > 2 else [])
+    leaders, pool, h = [], [], fi
+    for i, k in enumerate(cards.keys):
+        c = cards.cards[k]
+        dk, row, maxn = c[1], c[3], c[4]
+        if row == "leader":
+            if dk == fkey:
+                leaders.append(i)
+            continue
+        if maxn < 1 or k in unavailable:
+            continue
+        words = dk.split(" ")
+        if dk in (fkey, "neutral", "weather", "special") or (words[0] in ("weather", "special") and fkey in words):
+            pool.append((i, maxn))
+    for i in leaders:
+        h = (h * 31 + i) % 4096
+    for i, maxn in pool:
+        h = (h * 31 + i) % 4096
+        h = (h * 31 + maxn) % 4096
+    return leaders, pool, h
+
+
+def _link_width(maxn):
+    w = 0
+    while (1 << w) < maxn:
+        w += 1
+    return w
+
+
+def link_encode(cards, deck):
+    """deck = {'faction': i, 'leader': i, 'cards': [(i, n), ...]} -> link text, or None if it cannot be packed"""
+    fi = deck["faction"]
+    if not 0 <= fi < min(16, len(cards.factions)):
+        return None
+    leaders, pool, check = link_layout(cards, fi)
+    if deck["leader"] not in leaders or leaders.index(deck["leader"]) > 7:
+        return None
+    want = {}
+    for i, n in deck["cards"]:
+        if n < 1:
+            return None
+        want[i] = want.get(i, 0) + n
+    if set(want) - set(i for i, _ in pool):
+        return None
+    bits = []
+
+    def put(value, width):
+        bits.extend((value >> b) & 1 for b in range(width - 1, -1, -1))
+    put(fi, 4)
+    put(leaders.index(deck["leader"]), 3)
+    put(check, 12)
+    extra = []
+    for i, maxn in pool:
+        n = want.get(i, 0)
+        if n > maxn:
+            return None
+        put(1 if n else 0, 1)
+        if n and maxn > 1:
+            extra.append((n - 1, _link_width(maxn)))
+    for value, width in extra:
+        put(value, width)
+    while len(bits) % 6:
+        bits.append(0)
+    out = LINK_VERSION + "".join(LINK_B64[int("".join(map(str, bits[q:q + 6])), 2)] for q in range(0, len(bits), 6))
+    return out if len(out) <= LINK_MAX else None
+
+
+def link_decode(cards, text):
+    """link text -> ({'faction': i, 'leader': i, 'cards': [(i, n), ...]}, None) or (None, 'er_linkbad')"""
+    bad = (None, "er_linkbad")
+    text = text or ""
+    if text[:1] != LINK_VERSION or not 3 <= len(text) <= LINK_MAX or any(ch not in LINK_B64 for ch in text):
+        return bad
+    bits = []
+    for ch in text[1:]:
+        bits.extend(int(b) for b in format(LINK_B64.index(ch), "06b"))
+    pos = [0]
+
+    def take(width):
+        if pos[0] + width > len(bits):
+            raise ValueError("short")
+        x = 0
+        for _ in range(width):
+            x = x * 2 + bits[pos[0]]
+            pos[0] += 1
+        return x
+    try:
+        fi, li, check = take(4), take(3), take(12)
+        if fi >= len(cards.factions):
+            return bad
+        leaders, pool, real = link_layout(cards, fi)
+        if check != real or li >= len(leaders):
+            return bad
+        chosen = [(i, maxn) for i, maxn in pool if take(1)]
+        out = []
+        for i, maxn in chosen:
+            n = take(_link_width(maxn)) + 1 if maxn > 1 else 1
+            if n > maxn:
+                return bad
+            out.append((i, n))
+        if len(bits) - pos[0] >= 6 or any(bits[pos[0]:]):
+            return bad
+    except ValueError:
+        return bad
+    return {"faction": fi, "leader": leaders[li], "cards": out}, None
+
+
 def validate_deck(cards, deck):
     """Same rules as the game's deck builder. Returns (problems, stats); a problem is (text_key, {placeholders})."""
     problems = []
@@ -869,22 +945,12 @@ class Bot:
         return self.tg.call("sendMessage", p)
 
     def edit(self, chat_id, msg_id, text, markup=None):
-        markup = markup or {"inline_keyboard": []}
-        p = {"chat_id": chat_id, "message_id": msg_id, "text": text, "parse_mode": "HTML",
-             "disable_web_page_preview": True, "reply_markup": markup}
+        p = {"chat_id": chat_id, "message_id": msg_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True,
+             "reply_markup": markup or {"inline_keyboard": []}}
         try:
             return self.tg.call("editMessageText", p)
         except TgError as e:
-            if "no text in the message to edit" in (e.description or ""):
-                # a picture message (the friend invite): its text lives in the caption
-                try:
-                    return self.tg.call("editMessageCaption",
-                                        {"chat_id": chat_id, "message_id": msg_id, "caption": text,
-                                         "parse_mode": "HTML", "reply_markup": markup})
-                except TgError as e2:
-                    if "not modified" not in (e2.description or ""):
-                        log.warning("edit failed: %s", e2)
-            elif "not modified" not in (e.description or ""):
+            if "not modified" not in e.description:
                 log.warning("edit failed: %s", e)
 
     def answer(self, cb_id, text="", alert=False):
@@ -1110,6 +1176,9 @@ class Bot:
             return self.deliver_link(chat, user, arg[2:].upper())
         if arg.startswith("r_"):
             return self.handle_report(chat, user, arg)
+        if arg.startswith("d_"):
+            # the game's "Save deck to Telegram" put the whole deck in the link: save it as the default, no paste needed
+            return self.save_link_deck(chat, user, arg[2:])
         if arg == "save":
             # the game opened the bot after "Save deck to Telegram": the player pastes the copied code next
             self.pending_save[user["id"]] = True
@@ -1349,39 +1418,17 @@ class Bot:
                        (code, guest_id, host["id"], user_name(host), guest_id, "open", now, now))
         return code
 
-    def invite_line(self, chat_id, code):
-        """One of Geralt's four Gwent invitations, picked from the game code so the
-        same challenge always shows the same opener and different challenges vary."""
-        return self.tt(chat_id, "invite_line_%d" % (sum(code.encode()) % 4 + 1))
-
-    def invite_photo_path(self):
-        """The Geralt picture that rides along with a friend invite, or None for a text-only invite."""
-        name = (self.cfg.get("invite_photo", "invite_geralt.jpg") or "").strip()
-        if not name or name.lower() == "none":
-            return None
-        path = name if os.path.isabs(name) else os.path.join(BASE, name)
-        return path if os.path.isfile(path) else None
-
     def invite_friend(self, chat_id, user, fid):
-        """Send a Witcher-flavoured challenge straight into a friend's DM, Geralt's picture
-        on top of it when there is one. If they never started the bot, Telegram refuses the
-        DM: fall back to a shareable invite link."""
+        """Send a Witcher-flavoured challenge straight into a friend's DM. If they never started the
+        bot, Telegram refuses the DM: fall back to a shareable invite link."""
         code = self.new_dm_game(user, fid, self.store.name(fid))
-        text = self.tt(fid, "invite_text", host=mention(user["id"], user_name(user)), line=self.invite_line(fid, code))
+        text = self.tt(fid, "invite_text", host=mention(user["id"], user_name(user)))
         markup = {"inline_keyboard": [[{"text": self.tt(fid, "btn_accept"), "callback_data": "acc:" + code},
                                        {"text": self.tt(fid, "btn_cancel"), "callback_data": "can:" + code}]]}
-        sent = None
-        photo = self.invite_photo_path()
-        if photo:
-            try:
-                sent = self.tg.send_photo(fid, photo, text, markup)
-            except Exception:
-                sent = None      # the picture is decoration; the invite itself must still arrive
-        if not sent:
-            try:
-                sent = self.send(fid, text, markup)
-            except TgError:
-                sent = None
+        try:
+            sent = self.send(fid, text, markup)
+        except TgError:
+            sent = None
         if sent:
             self.store.run("UPDATE games SET msg_id=? WHERE code=?", (sent["message_id"], code))
             return self.send(chat_id, self.tt(chat_id, "invite_sent", friend=mention(fid, self.store.name(fid))))
@@ -1484,15 +1531,10 @@ class Bot:
         lines = []
         if rep["winner"] == "H":
             lines.append(t("res_win", name=host, a=hw, b=gw))
-            lines.append(t("res_win_flavour"))
-            lines.append(t("res_lose_flavour", name=guest))
         elif rep["winner"] == "G":
             lines.append(t("res_win", name=guest, a=gw, b=hw))
-            lines.append(t("res_win_flavour"))
-            lines.append(t("res_lose_flavour", name=host))
         else:
             lines.append(t("res_draw", host=host, guest=guest))
-            lines.append(t("res_draw_flavour"))
 
         def side(who, i):
             bits = []
@@ -1797,6 +1839,20 @@ class Bot:
         note = self.tt(chat, "d_note_active") if (first or make_default) else self.tt(chat, "d_note_choose", n=len(mine) + 1)
         self.send(chat, self.tt(chat, "d_saved", n=len(mine) + 1, name=esc(name), stats=esc(self.deck_stats_line(self.store.deck(did), chat)),
                                 note=note))
+
+    def save_link_deck(self, chat, user, text):
+        """A deck that came in a start link (d_<text>): the same checks and saving as a pasted code, and it becomes the default."""
+        deck, err = link_decode(self.cards, text.strip())
+        if err:
+            return self.send(chat, self.tt(chat, "d_err", text=self.tt(chat, err)))
+        if not deck["cards"]:                    # nothing to put in a GWD1 code: say what is wrong with the empty deck
+            problems, _ = validate_deck(self.cards, deck)
+            return self.send(chat, self.tt(chat, "d_invalid", items="\n".join("• " + self.problem_text(chat, p) for p in problems[:8])))
+        self.pending_save[user["id"]] = True
+        try:
+            self.save_deck(chat, user, encode_deck(deck))
+        finally:
+            self.pending_save.pop(user["id"], None)
 
     def decks_view(self, uid):
         ds = self.store.decks(uid)
