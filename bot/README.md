@@ -11,13 +11,13 @@ Card names and the game's own screens stay as in the game (English or Spanish); 
 **Accounts.** Everyone who talks to the bot gets an account automatically: rating (starts at 1000), record, win streaks, recent games and up to 6 saved decks. When a new player starts the bot privately, it asks which of the five **starter decks** (Northern Realms, Nilfgaard, Monsters, Scoia'tael, Skellige) they want as their default deck; that deck is then inside every game link the bot sends them. A player who decides later, or who first arrives through a game link, is given a starter deck automatically the moment a challenge is accepted, so a brand-new player can play straight away and change the deck later with `/decks`.
 
 **Decks.**
-1. In the game, build a deck and press **Copy deck code** (next to *Play online*).
-2. Paste the code in your **private chat** with the bot. It checks the deck with the same rules as the deck builder and saves it. (Add a name after the code if you like: `GWD1.… My Siege Deck`.)
-3. `/decks` lists your decks and lets you choose the one you play with, view it, or delete it.
+1. In the game, build a deck and press **Save deck to Telegram** (next to *Play online*). The code is copied and the bot opens; paste the code in your **private chat** with the bot and it is saved as your default deck. (Add a name after the code if you like: `GWD1.… My Siege Deck`.) **Copy deck code** does the same copy without opening the bot.
+2. `/decks` lists your decks and lets you choose the one you play with, view it, or delete it — or press **Make a new deck** to edit one in the game. Private `/gwent` also has a **Change deck** choice that does the same.
+3. After saving a deck in the game, you are offered **Play with the computer** (the game starts a practice match against the AI with that deck, no rating) or **Play online** (back to the bot, which asks who you want to challenge).
 4. When a match starts, your chosen deck is inside your private game link and loads into the game by itself.
 
 **Matches.**
-1. In a group, someone sends `/gwent` (or replies to a friend's message with `/gwent` to challenge them). The bot posts a challenge with an **Accept** button. In a private chat, `/gwent` offers two choices instead: **Play with the computer** (the game opens straight into a practice match against the AI with your deck, no rating) or **Play with a friend** (pick a recent opponent or send their @username, and the bot sends them an invite in a private message; if they have never talked to the bot, you get a shareable invite link instead, and tapping it accepts the challenge).
+1. In a group, someone sends `/gwent` (or replies to a friend's message with `/gwent` to challenge them). The bot posts a challenge with an **Accept** button. In a private chat, `/gwent` offers three choices instead: **Play with the computer** (the game opens straight into a practice match against the AI with your deck, no rating), **Play with a friend** (pick a recent opponent or send their @username, and the bot sends them an invite in a private message; if they have never talked to the bot, you get a shareable invite link instead, and tapping it accepts the challenge), or **Change deck** (switch between your saved decks, or make a new one in the game).
 2. When someone accepts, each player taps **Get my game link** and gets a private message with their own link and deck (with buttons to play a different deck this time). A new player's account and starter deck are created at this moment, and their link is never held up by the language question. If a player still has not fetched their link after a few minutes, the bot reminds them once in the group.
 3. They open the links, press Ready and play.
 4. At the end each player presses **Report result to Telegram** on the game page. When both reports match, or the other player presses **Confirm**, the bot posts the result in the group (winner, round scores, factions and leaders, strongest card, rating changes) and updates the accounts.
@@ -31,11 +31,11 @@ Card names and the game's own screens stay as in the game (English or Spanish); 
 | `/top` | group | rating leaderboard of the group |
 | `/cancel` | anywhere | cancel your open challenge |
 | `/language` or `/lang` | anywhere | change your language (private) or the group's language (group, admins); `/lang en` or `/lang fa` switches at once |
-| `/decks` | private | your saved decks, choose / view / delete |
+| `/decks` | private | your saved decks, choose / view / delete, or make a new one in the game |
 | `/deck [n]` | private | the cards in a deck (default: the active one) |
 | `/use n`, `/rename n name`, `/delete n` | private | manage decks by number |
 | `/history` | private | your last 10 games with rating changes |
-| a deck code | private | saves the deck |
+| a deck code | private | saves the deck (pasted after **Save deck to Telegram** in the game, it becomes your default) |
 
 Ratings use Elo: a win against a stronger player gives more points. Both players' points always add up the same.
 

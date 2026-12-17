@@ -145,6 +145,21 @@ Reason / notes:
 - Tested: 78 bot checks; a Persian page check (lobby, buttons, deck-code message, right-to-left, language remembered, English unchanged); two full end-to-end rehearsals with two browsers and a complete match (one earlier rehearsal stalled because my test driver could not resolve one card preview; no desync, not reproduced in two reruns). Not tested: real Telegram, real PeerJS, a real phone.
 - Double-check on the next build: send any command to the bot from a new account and answer the language question; then start a challenge in a group and check the Persian message and buttons look right.
 
+## 2026-12-17T22:23:00+03:30
+Baseline: the pop-up-before-play fix above (PR #7)
+
+Summary: change deck, end to end — switch between saved decks in the bot, make a new one in the game, save it to the bot as the default, then play with the computer or online.
+
+Changed files:
+- bot/gwentbot.py: private /gwent now offers a third choice, Change deck. It lists the player's saved decks with the usual Use / View / Delete buttons, plus a Make a new deck button that opens the game editor with the current deck loaded (?d=…&edit=1). /decks has the same button. Two new /start payloads: save (the game opened the bot after Save deck to Telegram; the bot asks for the pasted code, and saving it makes it the default deck — re-pasting a deck already saved just makes that deck the default) and play (back from the game; the bot shows the friend picker). The friend picker is now one helper used by both /gwent and /start play.
+- online.js: a Save deck to Telegram button next to Copy deck code — it copies the deck code, opens the bot with ?start=save, and then shows a "Your deck is ready — what next?" panel with Play with the computer (the game reloads with ?ai=1 and starts the practice match with that deck) and Play online (back to the bot with ?start=play, which opens the friend picker). ?edit=1 (from the bot) shows a hint to edit the deck and then press Save deck to Telegram.
+- bot/tests/test_bot.py: 136 checks (was 126): the three-button menu, the change screen and its editor link, saving from the game as the default, re-pasting as the default without duplicating, switching with Use, /decks carrying the new-deck button, /start play opening the friend picker.
+- bot/README.md: the deck and match flows rewritten for the new feature.
+
+Reason / notes:
+- A web page cannot push a deck code into the bot by itself: a Telegram deep link carries 64 characters at most and a deck code is about 85, and there is no server between the static page and the bot. So Save deck copies the code, opens the bot, and the player pastes it once — the bot then saves it and makes it the default.
+- Tested: bot tests 136/136; node --check on online.js. Not tested in a real browser yet: the Save deck button, the after-save panel, and the computer/online choices from it.
+
 ## 2026-12-17T22:10:00+03:30
 Baseline: the save-once-or-stream build above (PR #3)
 
