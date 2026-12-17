@@ -85,8 +85,11 @@ def make_deck(bot, faction_key, units=24, specials=4, extra=0):
 def main():
     fake = FakeTelegram()
     tmp = tempfile.mkdtemp()
+    with open(os.path.join(tmp, "invite.jpg"), "wb") as fh:
+        fh.write(b"\xff\xd8\xff\xe0fake-jpeg-for-tests")     # the Geralt invite picture (contents don't matter here)
     cfg = {"token": fake.token, "pages_url": "https://example.github.io/gwent/", "api_base": fake.url, "proxy": "",
-           "challenge_minutes": 15, "auto_confirm_hours": 12, "game_hours": 12, "db_path": os.path.join(tmp, "t.db")}
+           "challenge_minutes": 15, "auto_confirm_hours": 12, "game_hours": 12, "db_path": os.path.join(tmp, "t.db"),
+           "invite_photo": os.path.join(tmp, "invite.jpg")}
     bot = gwentbot.Bot(cfg)
     for uid, nm in ((1, "Arash"), (2, "Babak"), (3, "Cyrus")):      # these players already chose English
         bot.store.remember_name(uid, nm)
@@ -468,6 +471,7 @@ def main():
     fake.tap(A, "pv:fo:2", chat=A["id"], msg_id=pick["message_id"])
     wait(lambda: len(fake.sent) > n, "invite sent")
     inv = next(s for s in fake.sent[n:] if s["chat_id"] == B["id"])
+    check(inv.get("photo"), "the invite carries the Geralt picture, with the invite text as its caption")
     check(any(l in inv["text"] for l in ("Up for a few rounds of Gwent?", "How about a round of Gwent?",
                                         "Let's lay 'em down.", "You ever play gwent?")),
           "the invite is a Witcher-flavoured DM with one of Geralt's four Gwent invitations")
@@ -484,6 +488,15 @@ def main():
     wait(lambda: bot.store.game(codeF)["state"] == "accepted", "friend accepted the DM invite")
     check(any("Hmm" in e["text"] and "Lay 'em out" in e["text"] for e in fake.edits),
           "accepting answers with Geralt's line")
+    check(any(e.get("caption_edit") for e in fake.edits),
+          "accepting a picture invite edits its caption")
+    # without the picture file (or with it switched off) the invite is text-only again
+    keep_photo = bot.cfg["invite_photo"]
+    bot.cfg["invite_photo"] = os.path.join(tmp, "missing.jpg")
+    check(bot.invite_photo_path() is None, "a missing picture file means a text-only invite")
+    bot.cfg["invite_photo"] = "none"
+    check(bot.invite_photo_path() is None, "the picture can be switched off")
+    bot.cfg["invite_photo"] = keep_photo
     check(any(s["chat_id"] == A["id"] and "accepted your challenge" in s["text"] for s in fake.sent[n:]),
           "the host is told when the friend accepts")
     r = say_private(B, "/start g_" + codeF)
