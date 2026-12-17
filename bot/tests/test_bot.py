@@ -579,6 +579,32 @@ def main():
     wait(lambda: bot.store.decks(15) and bot.store.decks(15)[0]["code"] == gwentbot.STARTER_DECKS[1], "choice replaces auto deck")
     check(len(bot.store.decks(15)) == 1, "choosing replaces the auto starter deck instead of adding another")
 
+    # --- 15. /lang switches the language (private and group)
+    # D's language is Persian at this point
+    r = say_private(D, "/lang")
+    check([b["callback_data"] for b in r["reply_markup"]["inline_keyboard"][0]] == ["lg:en", "lg:fa"],
+          "/lang with no argument asks, like /language")
+    r = say_private(D, "/lang en")
+    check(bot.store.lang_user(7) == "en" and "Language: English" in r["text"], "/lang en switches to English at once")
+    r = say_private(D, "/lang FA")
+    check(bot.store.lang_user(7) == "fa" and "زبان: فارسی" in r["text"], "/lang fa switches to Persian at once (any case)")
+    r = say_private(D, "/lang xx")
+    check([b["callback_data"] for b in r["reply_markup"]["inline_keyboard"][0]] == ["lg:en", "lg:fa"],
+          "an unknown language asks instead of failing")
+    # the group: only admins may switch it
+    n = len(fake.sent)
+    fake.say(E, GROUP2, "/lang en")
+    wait(lambda: len(fake.sent) > n, "non-admin group switch")
+    check("Only group admins" in fake.sent[-1]["text"] and bot.store.lang_chat(GROUP2) == "fa",
+          "a non-admin cannot switch the group's language")
+    n = len(fake.sent)
+    fake.say(A, GROUP2, "/lang en")
+    wait(lambda: len(fake.sent) > n, "admin group switch")
+    check(bot.store.lang_chat(GROUP2) == "en" and "now uses English" in fake.sent[-1]["text"],
+          "an admin switches the group's language with /lang en")
+    fake.say(A, GROUP2, "/lang fa")
+    wait(lambda: bot.store.lang_chat(GROUP2) == "fa", "and back to Persian")
+
     print("\nALL %d CHECKS PASSED" % ok_count)
     fake.stop()
 

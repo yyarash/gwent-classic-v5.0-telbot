@@ -57,7 +57,7 @@ _TEXTS = [
      "/me - your account: rating, record, history (reply to someone to see theirs)\n"
      "/top - rating leaderboard of this group\n"
      "/cancel - cancel your open challenge\n"
-     "/language - change the language\n\n"
+     "/language or /lang - change the language (/lang en or /lang fa switches at once)\n\n"
      "<b>Your decks</b> (private chat with me)\n"
      "/decks - your saved decks, choose the one you play\n"
      "/deck [n] - see a deck's cards\n"
@@ -72,7 +72,7 @@ _TEXTS = [
      "/me - حساب شما: امتیاز، سابقه و تاریخچه (روی پیام کسی ریپلای کنید تا حساب او را ببینید)\n"
      "/top - جدول امتیازات این گروه\n"
      "/cancel - لغو چالش باز شما\n"
-     "/language - تغییر زبان\n\n"
+     "/language یا /lang - تغییر زبان (با /lang en یا /lang fa بلافاصله عوض می‌شود)\n\n"
      "<b>دک‌های شما</b> (در چت خصوصی با من)\n"
      "/decks - دک‌های ذخیره‌شده و انتخاب دکِ بازی\n"
      "/deck [n] - دیدن کارت‌های یک دک\n"
@@ -943,7 +943,7 @@ class Bot:
         if first.startswith("GWD1."):
             return False
         cmd, _ = command_of(text, self.username)
-        if cmd == "language" or self.store.lang_chat(chat["id"]):
+        if cmd in ("language", "lang") or self.store.lang_chat(chat["id"]):
             return False
         self.ask_language(chat["id"], u, "lang_prompt_group", "gl")
         return True
@@ -1002,7 +1002,17 @@ class Bot:
             return self.cmd_cancel(m, user)
         if cmd in ("help", "rules"):
             return self.send(chat_id, self.tt(chat_id, "help"))
-        if cmd == "language":
+        if cmd in ("language", "lang"):
+            # /lang en or /lang fa switches at once; with no (or an unknown) language it asks, like /language
+            lang = arg.strip().lower()
+            if lang in LANGS:
+                if private:
+                    self.store.set_lang_user(user["id"], lang)
+                    return self.send(chat_id, tr(lang, "lang_changed"))
+                if not self.is_admin(chat_id, user["id"]):
+                    return self.send(chat_id, TEXTS["en"]["lang_admin_only"] + "\n" + TEXTS["fa"]["lang_admin_only"])
+                self.store.set_lang_chat(chat_id, lang)
+                return self.send(chat_id, tr(lang, "lang_group_changed"))
             if private:
                 return self.ask_language(user["id"], None, "lang_prompt", "lg")
             return self.ask_language(chat_id, None, "lang_prompt_group", "gl")
