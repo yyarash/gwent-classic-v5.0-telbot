@@ -113,6 +113,8 @@ def main():
     kb = fake.edits[-1]["reply_markup"]["inline_keyboard"]
     check(kb[0][0]["url"] == "https://t.me/GwentTestBot?start=g_" + code, "accepted message has the private-link button")
     check(bot.store.game(code)["state"] == "accepted", "state is accepted")
+    check("starter deck" in fake.edits[-1]["text"], "players with no deck are given a starter deck on accept")
+    check(len(bot.store.decks(1)) == 1 and len(bot.store.decks(2)) == 1, "starter decks are saved for both players")
     fake.tap(C, "acc:" + code)
     wait(lambda: any("no longer open" in a.get("text", "") for a in fake.answers), "third person cannot accept an accepted game")
 
@@ -121,7 +123,9 @@ def main():
     fake.say(A, A["id"], "/start g_" + code, group=False)
     wait(lambda: len(fake.sent) > n, "host link sent")
     url = fake.sent[-1]["reply_markup"]["inline_keyboard"][0][0]["url"]
-    check(url == "https://example.github.io/gwent/?game=%s&role=host&bot=GwentTestBot&lang=en" % code, "host link is right (includes the language): " + url)
+    check(url.startswith("https://example.github.io/gwent/?game=%s&role=host&bot=GwentTestBot&lang=en&d=GWD1." % code),
+          "host link is right and carries the starter deck: " + url)
+    check("Starter" in fake.sent[-1]["text"], "host link message names the starter deck")
     n = len(fake.sent)
     fake.say(B, B["id"], "/start g_" + code, group=False)
     wait(lambda: len(fake.sent) > n, "guest link sent")
@@ -244,19 +248,21 @@ def main():
     wait(lambda: "private chat" in fake.sent[-1]["text"], "deck codes in a group are redirected")
 
     r = say_private(A, realms + " My Siege Deck")
-    check("Saved as deck #1" in r["text"] and "My Siege Deck" in r["text"] and "active deck" in r["text"], "first deck is saved and active")
+    check("Saved as deck #2" in r["text"] and "My Siege Deck" in r["text"], "a saved deck joins the starter deck")
     r = say_private(A, realms)
     check("already have this deck" in r["text"], "the same deck is not saved twice")
     r = say_private(A, monsters)
-    check("Saved as deck #2" in r["text"] and "Monsters" in r["text"], "a second deck is saved with an automatic name")
+    check("Saved as deck #3" in r["text"] and "Monsters" in r["text"], "another deck is saved with an automatic name")
+    r = say_private(A, "/use 2")
+    check("My Siege Deck" in r["text"], "choosing a deck by number")
     r = say_private(A, "/decks")
-    check("⭐ <b>My Siege Deck</b>" in r["text"] and "2/6" in r["text"], "deck list marks the active deck")
-    id2 = bot.store.decks(1)[1]["id"]
+    check("⭐ <b>My Siege Deck</b>" in r["text"] and "3/6" in r["text"], "deck list marks the active deck")
+    id2 = bot.store.decks(1)[2]["id"]
     fake.tap(A, "du:%d" % id2, chat=A["id"])
     wait(lambda: bot.store.user(1)["active_deck"] == id2, "choosing a deck with the button")
-    r = say_private(A, "/rename 2 Eredin Rush")
+    r = say_private(A, "/rename 3 Eredin Rush")
     check("Renamed" in r["text"], "decks can be renamed")
-    r = say_private(A, "/deck 2")
+    r = say_private(A, "/deck 3")
     check("Eredin Rush" in r["text"] and "Units" in r["text"] and "power" in r["text"], "deck details list the cards")
     fake.say(A, GROUP, "/decks")
     wait(lambda: "private" in fake.sent[-1]["text"], "deck commands are private")
@@ -275,18 +281,20 @@ def main():
     check(url.endswith("&d=" + monsters), "the active deck (Eredin Rush) is inside the link")
     check("Eredin Rush" in r["text"], "the message names the deck")
     alt = [b for row in r["reply_markup"]["inline_keyboard"][1:] for b in row]
-    check(len(alt) == 1 and alt[0]["callback_data"].startswith("gd:" + code6), "the other deck is offered as a choice")
-    fake.tap(A, alt[0]["callback_data"], chat=A["id"], msg_id=r["message_id"])
+    check(len(alt) == 2 and all(b["callback_data"].startswith("gd:" + code6) for b in alt), "the other decks are offered as choices")
+    siege = next(b for b in alt if "My Siege Deck" in b["text"])
+    fake.tap(A, siege["callback_data"], chat=A["id"], msg_id=r["message_id"])
     wait(lambda: any(e["chat_id"] == A["id"] and e["message_id"] == r["message_id"] and "My Siege Deck" in e["text"] for e in fake.edits), "link message switches deck")
     ed = [e for e in fake.edits if e["chat_id"] == A["id"] and e["message_id"] == r["message_id"]][-1]
     check(ed["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("&d=" + realms), "the new link carries the other deck")
     r = say_private(B, "/start g_" + code6)
-    check("&d=" not in r["reply_markup"]["inline_keyboard"][0][0]["url"] and "no saved deck" in r["text"], "a player without decks gets a plain link")
+    check("&d=GWD1." in r["reply_markup"]["inline_keyboard"][0][0]["url"] and "Starter" in r["text"],
+          "a player who never saved a deck still gets a link with their starter deck")
     bot.store.run("UPDATE games SET state='cancelled' WHERE code=?", (code6,))
 
     # profile, history, streak
     r = say_private(A, "/me")
-    check("Rating:" in r["text"] and "Decks saved: 2/6" in r["text"] and "Playing with" in r["text"], "private profile shows rating and decks")
+    check("Rating:" in r["text"] and "Decks saved: 3/6" in r["text"] and "Playing with" in r["text"], "private profile shows rating and decks")
     check("3 wins in a row" in r["text"], "winning streak is shown (three wins: games 1, 2 and 3)")
     n = len(fake.sent)
     fake.say(A, GROUP, "/me")
@@ -295,11 +303,11 @@ def main():
     r = say_private(A, "/history")
     check("✅ vs Babak" in r["text"] and "+" in r["text"], "history lists games with the rating change")
     # delete flow
-    r = say_private(A, "/delete 2")
+    r = say_private(A, "/delete 3")
     check("Delete" in r["text"], "delete asks first")
     fake.tap(A, r["reply_markup"]["inline_keyboard"][0][0]["callback_data"], chat=A["id"], msg_id=r["message_id"])
-    wait(lambda: len(bot.store.decks(1)) == 1, "deck deleted")
-    check(bot.store.active_deck(1)["name"] == "My Siege Deck", "after deleting the active deck another one is used")
+    wait(lambda: len(bot.store.decks(1)) == 2, "deck deleted")
+    check(bot.store.active_deck(1)["name"].startswith("Starter"), "after deleting the active deck another one is used")
 
     # --- 9c. languages: the first-time question, Persian texts, group language
     fake.admins.add(1)
@@ -396,6 +404,40 @@ def main():
     bot.sweep()
     check(bot.store.game(code4)["state"] == "confirmed", "a lone report is accepted after the waiting time")
     check(any("did not answer" in s["text"] for s in fake.sent), "unconfirmed result is labelled")
+
+    # --- 11. brand-new player: account + starter deck on accept, link not blocked by the language question
+    F = fake.user(9, "Farhad")            # never used the bot, no language chosen, no account, no deck
+    mF, codeF = new_challenge(fake, A)
+    fake.tap(F, "acc:" + codeF, msg_id=mF["message_id"])
+    wait(lambda: bot.store.game(codeF)["state"] == "accepted", "new player accepted")
+    check(bot.store.user(9) and bot.store.user(9)["rating"] == 1000, "accepting created the new player's account")
+    check(len(bot.store.decks(9)) == 1 and bot.store.decks(9)[0]["name"].startswith("Starter"),
+          "accepting gave the new player a starter deck")
+    check(any("starter deck" in e["text"] for e in fake.edits if e["chat_id"] == GROUP),
+          "the group is told about the starter deck")
+    r = say_private(F, "/start g_" + codeF)
+    check("choose your language" not in r["text"] and "Gwent vs" in r["text"],
+          "the game link is not blocked by the language question")
+    check("&d=GWD1." in r["reply_markup"]["inline_keyboard"][0][0]["url"], "the new player's link carries their starter deck")
+    check(bot.store.lang_user(9) == "en", "the new player borrowed the group's language")
+    check(bot.store.game(codeF)["guest_got_link"] == 1, "fetching the link is recorded")
+
+    # --- 12. reminder for a player who never fetched their link
+    G = fake.user(10, "Gita")
+    mG, codeG = new_challenge(fake, A)
+    fake.tap(G, "acc:" + codeG, msg_id=mG["message_id"])
+    wait(lambda: bot.store.game(codeG)["state"] == "accepted", "reminder game accepted")
+    bot.store.run("UPDATE games SET updated=? WHERE code=?", (time.time() - 600, codeG))
+    n = len(fake.sent)
+    bot.sweep()
+    rem = [s for s in fake.sent[n:] if s["chat_id"] == GROUP and "private game link" in s["text"]]
+    check(len(rem) == 1 and "Gita" in rem[0]["text"] and "Arash" in rem[0]["text"],
+          "players who have not fetched their link are reminded in the group")
+    check(rem[0]["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("?start=g_" + codeG),
+          "the reminder carries the get-link button")
+    n = len(fake.sent)
+    bot.sweep()
+    check(not any("private game link" in s["text"] for s in fake.sent[n:]), "the reminder is only sent once")
 
     print("\nALL %d CHECKS PASSED" % ok_count)
     fake.stop()

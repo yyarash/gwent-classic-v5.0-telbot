@@ -3,6 +3,7 @@
   "pages_url": "https://yyarash.github.io/gwent-classic-v5.0-telbot/",
   "proxy": "",
   "challenge_minutes": 15,
+  "reminder_minutes": 5,
   "auto_confirm_hours": 12,
   "game_hours": 12,
   "max_decks": 6,
