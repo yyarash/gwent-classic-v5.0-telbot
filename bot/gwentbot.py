@@ -112,9 +112,9 @@ _TEXTS = [
     ("own_challenge", "You can't accept your own challenge.", "نمی‌توانید چالش خودتان را قبول کنید."),
     ("someone_else", "This challenge is for someone else.", "این چالش برای شخص دیگری است."),
     ("accepted_text",
-     "⚔️ {host} vs {guest}\n\nBoth players: tap the button to get your private game link, then open it on the device "
+     "Hmm… Why not. Let's lay 'em down.\n\n⚔️ {host} vs {guest}\n\nBoth players: tap the button to get your private game link, then open it on the device "
      "you will play on. The host opens first.",
-     "⚔️ {host} در برابر {guest}\n\nهر دو بازیکن: دکمه را بزنید تا لینک خصوصی بازی‌تان را بگیرید و آن را روی دستگاهی که "
+     "هوم… چرا که نه. کارت‌ها را بگذاریم روی میز.\n\n⚔️ {host} در برابر {guest}\n\nهر دو بازیکن: دکمه را بزنید تا لینک خصوصی بازی‌تان را بگیرید و آن را روی دستگاهی که "
      "با آن بازی می‌کنید باز کنید. میزبان اول باز می‌کند."),
     ("btn_get_link", "🎮 Get my game link", "🎮 دریافت لینک بازی من"),
     ("btn_cancel_game", "✖ Cancel game", "✖ لغو بازی"),
@@ -182,11 +182,17 @@ _TEXTS = [
     ("friend_pick",
      "⚔️ <b>Who do you want to challenge?</b>\n\nPick someone you've played with, or send me their @username.",
      "⚔️ <b>چه کسی را می‌خواهید به چالش بکشید؟</b>\n\nیکی از کسانی را که با او بازی کرده‌اید انتخاب کنید، یا نام کاربری‌اش (@username) را برایم بفرستید."),
+    # the invite opener rotates between three of Geralt's Gwent invitations,
+    # so the DM doesn't read the same every time (a Geralt picture will ride
+    # along with it once Michael sends one)
+    ("invite_line_1", "Up for a few rounds of Gwent?", "چند دست گوئنت بازی می‌کنی؟"),
+    ("invite_line_2", "How about a round of Gwent?", "یک دست گوئنت چطور است؟"),
+    ("invite_line_3", "Let's lay 'em down.", "کارت‌ها را بگذاریم روی میز."),
     ("invite_text",
-     "🃏 <b>Up for a few rounds of Gwent?</b>\n\n{host} challenges you to a game of Gwent. The cards are shuffled, "
+     "🃏 <b>{line}</b>\n\n{host} challenges you to a game of Gwent. The cards are shuffled, "
      "the coin is in the air, and the tavern table is waiting.\n\n"
      "Tap <b>Accept</b> below — if you've never played, I'll give you a starter deck and your game link right away.",
-     "🃏 <b>چند دست گوئنت بازی می‌کنی؟</b>\n\n{host} شما را به یک بازی گوئنت دعوت کرده است. کارت‌ها بر زده شده‌اند، "
+     "🃏 <b>{line}</b>\n\n{host} شما را به یک بازی گوئنت دعوت کرده است. کارت‌ها بر زده شده‌اند، "
      "سکه در هواست و میز میخانه منتظر است.\n\n"
      "دکمهٔ <b>قبول</b> را بزنید — اگر تا حالا بازی نکرده‌اید، یک دک آغازین و لینک بازی‌تان را بلافاصله می‌دهم."),
     ("invite_sent", "✅ Invite sent to {friend}. I'll let you know when they accept.", "✅ دعوت برای {friend} فرستاده شد. وقتی قبول کرد خبرتان می‌کنم."),
@@ -1291,11 +1297,16 @@ class Bot:
                        (code, guest_id, host["id"], user_name(host), guest_id, "open", now, now))
         return code
 
+    def invite_line(self, chat_id, code):
+        """One of Geralt's three Gwent invitations, picked from the game code so the
+        same challenge always shows the same opener and different challenges vary."""
+        return self.tt(chat_id, "invite_line_%d" % (sum(code.encode()) % 3 + 1))
+
     def invite_friend(self, chat_id, user, fid):
         """Send a Witcher-flavoured challenge straight into a friend's DM. If they never started the
         bot, Telegram refuses the DM: fall back to a shareable invite link."""
         code = self.new_dm_game(user, fid, self.store.name(fid))
-        text = self.tt(fid, "invite_text", host=mention(user["id"], user_name(user)))
+        text = self.tt(fid, "invite_text", host=mention(user["id"], user_name(user)), line=self.invite_line(fid, code))
         markup = {"inline_keyboard": [[{"text": self.tt(fid, "btn_accept"), "callback_data": "acc:" + code},
                                        {"text": self.tt(fid, "btn_cancel"), "callback_data": "can:" + code}]]}
         try:

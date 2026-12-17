@@ -462,12 +462,20 @@ def main():
     fake.tap(A, "pv:fo:2", chat=A["id"], msg_id=pick["message_id"])
     wait(lambda: len(fake.sent) > n, "invite sent")
     inv = next(s for s in fake.sent[n:] if s["chat_id"] == B["id"])
-    check("Up for a few rounds of Gwent?" in inv["text"], "the invite is a Witcher-flavoured DM")
+    check(any(l in inv["text"] for l in ("Up for a few rounds of Gwent?", "How about a round of Gwent?",
+                                        "Let's lay 'em down.")),
+          "the invite is a Witcher-flavoured DM with one of Geralt's three Gwent invitations")
+    # the opener rotates: three codes chosen to land in each of the three buckets
+    check((bot.invite_line(B["id"], "c"), bot.invite_line(B["id"], "a"), bot.invite_line(B["id"], "b")) ==
+          ("Up for a few rounds of Gwent?", "How about a round of Gwent?", "Let's lay 'em down."),
+          "the invite opener rotates across all three lines")
     codeF = inv["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
     check(any("Invite sent to" in s["text"] for s in fake.sent[n:]), "the host is told the invite went out")
     n = len(fake.sent)
     fake.tap(B, "acc:" + codeF, chat=B["id"], msg_id=inv["message_id"])
     wait(lambda: bot.store.game(codeF)["state"] == "accepted", "friend accepted the DM invite")
+    check(any("Hmm" in e["text"] and "lay 'em down" in e["text"] for e in fake.edits),
+          "accepting answers with Geralt's line")
     check(any(s["chat_id"] == A["id"] and "accepted your challenge" in s["text"] for s in fake.sent[n:]),
           "the host is told when the friend accepts")
     r = say_private(B, "/start g_" + codeF)
