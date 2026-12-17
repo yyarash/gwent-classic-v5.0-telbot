@@ -17,7 +17,7 @@ Card names and the game's own screens stay as in the game (English or Spanish); 
 4. When a match starts, your chosen deck is inside your private game link and loads into the game by itself.
 
 **Matches.**
-1. In a group, someone sends `/gwent` (or replies to a friend's message with `/gwent` to challenge them). The bot posts a challenge with an **Accept** button.
+1. In a group, someone sends `/gwent` (or replies to a friend's message with `/gwent` to challenge them). The bot posts a challenge with an **Accept** button. In a private chat, `/gwent` offers two choices instead: **Play with the computer** (the game opens straight into a practice match against the AI with your deck, no rating) or **Play with a friend** (pick a recent opponent or send their @username, and the bot sends them an invite in a private message; if they have never talked to the bot, you get a shareable invite link instead, and tapping it accepts the challenge).
 2. When someone accepts, each player taps **Get my game link** and gets a private message with their own link and deck (with buttons to play a different deck this time). A new player's account and starter deck are created at this moment, and their link is never held up by the language question. If a player still has not fetched their link after a few minutes, the bot reminds them once in the group.
 3. They open the links, press Ready and play.
 4. At the end each player presses **Report result to Telegram** on the game page. When both reports match, or the other player presses **Confirm**, the bot posts the result in the group (winner, round scores, factions and leaders, strongest card, rating changes) and updates the accounts.
@@ -26,6 +26,7 @@ Card names and the game's own screens stay as in the game (English or Spanish); 
 | Command | Where | What it does |
 |---|---|---|
 | `/gwent` | group | challenge the group (reply to someone to challenge them) |
+| `/gwent` | private | play with the computer (a practice game against the AI, no rating) or invite a friend by DM |
 | `/me` (or `/stats`) | anywhere | account: rating, record, streak, favourite faction, recent games (reply to someone to see theirs) |
 | `/top` | group | rating leaderboard of the group |
 | `/cancel` | anywhere | cancel your open challenge |

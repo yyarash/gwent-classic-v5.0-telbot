@@ -439,6 +439,55 @@ def main():
     bot.sweep()
     check(not any("private game link" in s["text"] for s in fake.sent[n:]), "the reminder is only sent once")
 
+    # --- 13. private /gwent: computer or a friend
+    r = say_private(A, "/gwent")
+    check("Play with the computer" in r["text"] and "Play with a friend" in r["text"], "private /gwent offers computer or friend")
+    btns = [b["callback_data"] for row in r["reply_markup"]["inline_keyboard"] for b in row]
+    check(btns == ["pv:ai", "pv:friend"], "the two choices are buttons")
+    n = len(fake.sent)
+    fake.tap(A, "pv:ai", chat=A["id"], msg_id=r["message_id"])
+    wait(lambda: len(fake.sent) > n, "AI game offered")
+    ai = fake.sent[-1]
+    check("?ai=1&d=GWD1." in ai["reply_markup"]["inline_keyboard"][0][0]["url"] and "computer" in ai["text"],
+          "play with the computer gives a link that starts the AI game with your deck")
+    n = len(fake.sent)
+    fake.tap(A, "pv:friend", chat=A["id"], msg_id=r["message_id"])
+    wait(lambda: len(fake.sent) > n, "friend picker")
+    pick = fake.sent[-1]
+    check("Who do you want to challenge" in pick["text"], "friend picker asks who")
+    fo = [b for row in pick["reply_markup"]["inline_keyboard"] for b in row if b["callback_data"] == "pv:fo:2"]
+    check(len(fo) == 1 and fo[0]["text"] == "Babak", "a recent opponent is offered")
+    n = len(fake.sent)
+    fake.tap(A, "pv:fo:2", chat=A["id"], msg_id=pick["message_id"])
+    wait(lambda: len(fake.sent) > n, "invite sent")
+    inv = next(s for s in fake.sent[n:] if s["chat_id"] == B["id"])
+    check("Up for a few rounds of Gwent?" in inv["text"], "the invite is a Witcher-flavoured DM")
+    codeF = inv["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+    check(any("Invite sent to" in s["text"] for s in fake.sent[n:]), "the host is told the invite went out")
+    n = len(fake.sent)
+    fake.tap(B, "acc:" + codeF, chat=B["id"], msg_id=inv["message_id"])
+    wait(lambda: bot.store.game(codeF)["state"] == "accepted", "friend accepted the DM invite")
+    check(any(s["chat_id"] == A["id"] and "accepted your challenge" in s["text"] for s in fake.sent[n:]),
+          "the host is told when the friend accepts")
+    r = say_private(B, "/start g_" + codeF)
+    check("role=guest" in r["reply_markup"]["inline_keyboard"][0][0]["url"], "the friend's link works")
+    # by @username, and an unknown username gives a shareable link instead
+    n = len(fake.sent)
+    fake.tap(A, "pv:friend", chat=A["id"], msg_id=r["message_id"])
+    wait(lambda: len(fake.sent) > n, "picker shown again")
+    r = say_private(A, "@babak")
+    check("Invite sent to" in r["text"], "a friend can be invited by @username")
+    n = len(fake.sent)
+    fake.tap(A, "pv:friend", chat=A["id"], msg_id=r["message_id"])
+    wait(lambda: len(fake.sent) > n, "picker shown a third time")
+    r = say_private(A, "@nobody999")
+    check("t.me/GwentTestBot?start=g_" in r["text"] and "don't know" in r["text"],
+          "an unknown username gets a shareable invite link")
+    codeS = r["text"].split("?start=g_")[1].split()[0]
+    r = say_private(C, "/start g_" + codeS)
+    check(bot.store.game(codeS)["state"] == "accepted" and "role=guest" in r["reply_markup"]["inline_keyboard"][0][0]["url"],
+          "tapping a shared invite link accepts the challenge and delivers the game link")
+
     print("\nALL %d CHECKS PASSED" % ok_count)
     fake.stop()
 
