@@ -1,58 +1,143 @@
-/* Saves pictures, sounds and fonts in the browser so later visits load from the device.
+/* Serves the game's pictures, sounds and fonts from the device when they were saved once,
+ * or fetches them from the network when the player chose to stream.
  *
- * Picture quality: the game always asks for img/<folder>/<name>.jpg|png. Depending on the quality
- * the player chose (high / med / low) this script quietly answers with the original, or with the
- * smaller copy from img-med/ or img-low/ (WebP). The game's own code is not involved.
- * Code files (html/js/css) are fetched fresh when online, so updates never get stuck behind an old copy.
+ * How a file is found (saved mode): the game always asks for img/<folder>/<name>.jpg|png.
+ * Depending on the quality the player chose, this script answers with the original, or
+ * with the smaller copy from img-med/ or img-low/ (WebP) — see storage.js, shared with
+ * the page, so both sides agree on the path. Where the saved copy lives depends on the
+ * backend the player chose: a folder they picked ("Gwent"), the browser's on-device
+ * storage, or the older browser cache (players who downloaded before this change).
+ * Code files (html/js/css) are fetched fresh when online, so updates never get stuck
+ * behind an old copy.
  */
+importScripts("storage.js");
+
 const ASSETS = "gwent-assets-v2";
 const CODE = "gwent-code-v1";
 const CONF = "gwent-config-v1";
 const SCOPE = self.registration.scope;                 // ends with "/"
 const ASSET_RE = /\.(png|jpe?g|webp|gif|svg|ico|mp3|ogg|wav|m4a|woff2?|ttf|otf)$/i;
 const IMG_RE = /\.(png|jpe?g)$/i;
-const filling = new Set();
-let quality = null;                                    // "high" | "med" | "low"
+let config = null;                                     // { mode: "saved"|"stream", backend, quality }
+let dirHandle = null, dirTried = false;
 
-async function getQuality() {
-    if (quality) return quality;
+async function loadConfig() {
+    if (config) return config;
     try {
-        const r = await (await caches.open(CONF)).match(SCOPE + "__quality");
-        if (r) quality = (await r.text()).trim();
+        const r = await (await caches.open(CONF)).match(SCOPE + "__config");
+        if (r) config = await r.json();
     } catch (e) { }
-    if (quality !== "high" && quality !== "low") quality = "med";   // medium unless the player chose otherwise
-    return quality;
+    if (!config || (config.mode !== "saved" && config.mode !== "stream")) {
+        // players from before this change only stored a quality: their files are in the cache
+        let q = null;
+        try {
+            const r = await (await caches.open(CONF)).match(SCOPE + "__quality");
+            if (r) q = (await r.text()).trim();
+        } catch (e) { }
+        config = q ? { mode: "saved", backend: "cache", quality: q } : { mode: "stream", backend: null, quality: "med" };
+    }
+    return config;
+}
+async function saveConfig(c) {
+    config = c;
+    try { await (await caches.open(CONF)).put(SCOPE + "__config", new Response(JSON.stringify(c))); } catch (e) { }
 }
 
-// which quality does a saved picture belong to?  (null = not a quality-dependent picture)
-function tierOf(url) {
-    const rel = url.startsWith(SCOPE) ? url.slice(SCOPE.length).split("?")[0] : "";
-    if (rel.startsWith("img-med/")) return "med";
-    if (rel.startsWith("img-low/")) return "low";
-    if (rel.startsWith("img/") && IMG_RE.test(rel)) return "high";
+// ---- the picked folder (Chrome/Edge): its handle lives in IndexedDB, readable from here ----
+function openIDB() {
+    return new Promise((res, rej) => {
+        const rq = indexedDB.open("gwent-storage", 1);
+        rq.onsuccess = () => res(rq.result);
+        rq.onerror = () => rej(rq.error);
+    });
+}
+async function getDirHandle() {
+    if (dirHandle) return dirHandle;
+    if (dirTried) return null;
+    dirTried = true;
+    try {
+        const db = await openIDB();
+        const h = await new Promise((res, rej) => {
+            const rq = db.transaction("meta").objectStore("meta").get("dir");
+            rq.onsuccess = () => res(rq.result || null);
+            rq.onerror = () => rej(rq.error);
+        });
+        if (h) dirHandle = await h.getDirectoryHandle("Gwent", { create: true });
+    } catch (e) { dirHandle = null; }
+    return dirHandle;
+}
+async function opfsDir(create) {
+    try {
+        const root = await navigator.storage.getDirectory();
+        return await root.getDirectoryHandle("Gwent", { create: !!create });
+    } catch (e) { return null; }
+}
+function walkDir(root, rel, create) {
+    const parts = rel.split("/");
+    let p = Promise.resolve(root);
+    for (let i = 0; i < parts.length - 1; i++)
+        p = p.then(d => d.getDirectoryHandle(parts[i], { create: !!create }));
+    return p;
+}
+async function readFromDir(root, rel) {
+    if (!root) return null;
+    try {
+        const d = await walkDir(root, rel, false);
+        const fh = await d.getFileHandle(rel.split("/").pop());
+        const f = await fh.getFile();
+        return new Response(f, { headers: { "Content-Type": f.type || "application/octet-stream" } });
+    } catch (e) { return null; }
+}
+async function writeToDir(root, rel, res) {
+    if (!root) return false;
+    try {
+        const d = await walkDir(root, rel, true);
+        const fh = await d.getFileHandle(rel.split("/").pop(), { create: true });
+        const w = await fh.createWritable();
+        await w.write(await res.arrayBuffer());
+        await w.close();
+        return true;
+    } catch (e) { lastErr = rel + " :: " + e; return false; }
+}
+async function countDir(root) {
+    if (!root) return 0;
+    let n = 0;
+    async function walk(d) {
+        for await (const h of d.values()) { if (h.kind === "file") n++; else await walk(h); }
+    }
+    try { await walk(root); } catch (e) { }
+    return n;
+}
+
+async function readBackend(rel, cfg) {
+    if (cfg.backend === "folder") return readFromDir(await getDirHandle(), rel);
+    if (cfg.backend === "opfs") return readFromDir(await opfsDir(false), rel);
+    if (cfg.backend === "cache") {
+        try { return await (await caches.open(ASSETS)).match(SCOPE + rel); } catch (e) { return null; }
+    }
     return null;
 }
-
-function effectiveUrl(url, q) {
-    if (q === "high") return url;
-    const rel = url.startsWith(SCOPE) ? url.slice(SCOPE.length).split("?")[0] : "";
-    if (!rel.startsWith("img/") || rel.startsWith("img/sm_old/") || !IMG_RE.test(rel)) return url;
-    return SCOPE + "img-" + q + "/" + rel.slice(4).replace(IMG_RE, ".webp");
+async function writeBackend(rel, res, cfg) {
+    if (cfg.backend === "folder") return writeToDir(await getDirHandle(), rel, res);
+    if (cfg.backend === "opfs") return writeToDir(await opfsDir(true), rel, res);
+    if (cfg.backend === "cache") {
+        try { await (await caches.open(ASSETS)).put(SCOPE + rel, res); return true; }
+        catch (e) { lastErr = rel + " :: " + e; return false; }
+    }
+    return false;
 }
-
-async function setQuality(q) {
-    if (q !== "high" && q !== "med" && q !== "low") return;
-    quality = q;
-    await (await caches.open(CONF)).put(SCOPE + "__quality", new Response(q));
-    // keep only the chosen quality, to save space
-    const cache = await caches.open(ASSETS);
-    for (const k of await cache.keys()) { const t = tierOf(k.url); if (t && t !== q) await cache.delete(k); }
+async function savedCount(cfg) {
+    if (cfg.backend === "cache") {
+        try { return (await (await caches.open(ASSETS)).keys()).length; } catch (e) { return 0; }
+    }
+    if (cfg.backend === "opfs") return countDir(await opfsDir(false));
+    if (cfg.backend === "folder") return countDir(await getDirHandle());
+    return 0;
 }
 
 async function status() {
-    const cache = await caches.open(ASSETS);
-    const keys = await cache.keys();
-    return { quality: await getQuality(), saved: keys.length, err: lastErr };
+    const cfg = await loadConfig();
+    return { mode: cfg.mode, backend: cfg.backend, quality: cfg.quality, saved: await savedCount(cfg), err: lastErr };
 }
 
 // On install, also save the page and its scripts/styles, so the very next visit works even offline.
@@ -81,7 +166,20 @@ self.addEventListener("activate", e => e.waitUntil((async () => {
 self.addEventListener("message", e => {
     const d = e.data || {}, port = e.ports && e.ports[0];
     let job = null;
-    if (d.type === "setQuality") job = setQuality(d.q).then(status);
+    if (d.type === "setConfig") job = saveConfig(d.config).then(status);
+    else if (d.type === "setQuality") job = loadConfig().then(async cfg => {
+        cfg.quality = d.q; await saveConfig(cfg);
+        if (cfg.backend === "cache") {   // keep only the chosen quality, to save space
+            const cache = await caches.open(ASSETS);
+            for (const k of await cache.keys()) {
+                const rel = k.url.startsWith(SCOPE) ? k.url.slice(SCOPE.length).split("?")[0] : "";
+                const t = rel.startsWith("img-med/") ? "med" : rel.startsWith("img-low/") ? "low" :
+                    (rel.startsWith("img/") && IMG_RE.test(rel) ? "high" : null);
+                if (t && t !== d.q) await cache.delete(k);
+            }
+        }
+        return status();
+    });
     else if (d.type === "status") job = status();
     else if (d.type === "clear") job = (async () => { await caches.delete(ASSETS); return status(); })();
     if (job) e.waitUntil(job.then(r => port && port.postMessage(r), () => port && port.postMessage(null)));
@@ -113,30 +211,31 @@ function rangeFrom(hit, req) {
 }
 
 async function assetFirst(req) {
-    const cache = await caches.open(ASSETS);
+    const cfg = await loadConfig();
+    const rel = req.url.startsWith(SCOPE) ? req.url.slice(SCOPE.length).split("?")[0] : null;
+    if (cfg.mode !== "saved" || !rel) return fetch(req);   // streaming (or undecided): network only, save nothing
+    const eff = self.GwentStorage.effectiveRel(rel, cfg.quality || "med");
     if (req.headers.has("range")) {                       // audio is often requested in pieces
-        const hit = await cache.match(req.url);
+        const hit = await readBackend(eff, cfg);
         if (hit) return rangeFrom(hit, req);
-        if (!filling.has(req.url)) {
-            filling.add(req.url);
-            fetch(req.url).then(r => r.status === 200 && save(cache, req.url, r)).catch(() => { }).then(() => filling.delete(req.url));
-        }
+        fetch(req.url).then(r => { if (r.status === 200) writeBackend(eff, r, cfg); }).catch(() => { });
         return fetch(req);
     }
-    const q = await getQuality();
-    const eff = effectiveUrl(req.url, q);
-    const hit = await cache.match(eff);
+    const hit = await readBackend(eff, cfg);
     if (hit) return fresh(hit);
-    if (eff !== req.url) {
+    try {
+        const r = await fetch(SCOPE + eff);
+        if (r.status === 200) { await writeBackend(eff, r.clone(), cfg); return fresh(r); }
+    } catch (e) { }
+    if (eff !== rel) {
+        // the smaller copy is missing or unreachable: fall back to the original picture,
+        // but save it under the smaller copy's path, so the next visit finds it there
         try {
-            const r = await fetch(eff);
-            if (r.status === 200) { save(cache, eff, r.clone()); return fresh(r); }
+            const r = await fetch(req.url);
+            if (r.status === 200) { await writeBackend(eff, r.clone(), cfg); return fresh(r); }
         } catch (e) { }
-        // the smaller copy is missing or unreachable: fall back to the original picture
     }
-    const res = await fetch(req.url);
-    if (res.status === 200) save(cache, req.url, res.clone());
-    return fresh(res);
+    return fetch(req.url);
 }
 
 async function codeFirst(req) {
