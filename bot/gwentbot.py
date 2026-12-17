@@ -23,10 +23,14 @@ import logging
 import os
 import random
 import re
+import socket
 import sqlite3
+import ssl
+import struct
 import sys
 import time
 import traceback
+import http.client
 import urllib.error
 import urllib.request
 
@@ -113,6 +117,14 @@ _TEXTS = [
     ("btn_get_link", "🎮 Get my game link", "🎮 دریافت لینک بازی من"),
     ("btn_cancel_game", "✖ Cancel game", "✖ لغو بازی"),
     ("accepted_ans", "Accepted!", "قبول شد!"),
+    ("starter_given",
+     "🃏 {name} is new here, so I gave them a starter deck ({faction}) — they can change it later with /decks.",
+     "🃏 {name} تازه‌وارد است، پس یک دک آغازین ({faction}) به او دادم — بعداً با /decks می‌تواند آن را عوض کند."),
+    ("link_reminder",
+     "⏰ {names} — tap the button below to get your private game link. It opens a private chat with me "
+     "and sends you straight to the game.",
+     "⏰ {names} — دکمهٔ زیر را بزنید تا لینک خصوصی بازی‌تان را بگیرید. یک چت خصوصی با من باز می‌شود "
+     "و مستقیم به بازی می‌روید."),
     ("game_unknown", "I don't know that game. It may have expired.", "این بازی را نمی‌شناسم. شاید منقضی شده باشد."),
     ("not_your_game", "This game belongs to other players.", "این بازی متعلق به بازیکنان دیگری است."),
     ("still_waiting", "Still waiting for someone to accept the challenge in the group.", "هنوز منتظر هستیم کسی چالش را در گروه قبول کند."),
@@ -288,11 +300,100 @@ class TgError(Exception):
         self.description = description or ""
 
 
+def _recv_exact(sock, n):
+    data = b""
+    while len(data) < n:
+        chunk = sock.recv(n - len(data))
+        if not chunk:
+            raise OSError("the SOCKS5 proxy closed the connection")
+        data += chunk
+    return data
+
+
+def socks5_connect(proxy_host, proxy_port, host, port, timeout):
+    """Open a TCP connection to host:port through a SOCKS5 proxy (no password). The proxy looks the name up,
+    which also avoids a DNS that has been tampered with."""
+    sock = socket.create_connection((proxy_host, proxy_port), timeout)
+    try:
+        sock.sendall(b"\x05\x01\x00")
+        if _recv_exact(sock, 2) != b"\x05\x00":
+            raise OSError("the SOCKS5 proxy wants a password, which is not supported")
+        name = host.encode("idna")
+        sock.sendall(b"\x05\x01\x00\x03" + bytes([len(name)]) + name + struct.pack(">H", port))
+        head = _recv_exact(sock, 4)
+        if head[1] != 0:
+            raise OSError("the SOCKS5 proxy could not connect to %s:%d (code %d)" % (host, port, head[1]))
+        if head[3] == 1:
+            _recv_exact(sock, 4 + 2)
+        elif head[3] == 3:
+            _recv_exact(sock, _recv_exact(sock, 1)[0] + 2)
+        else:
+            _recv_exact(sock, 16 + 2)
+        return sock
+    except Exception:
+        sock.close()
+        raise
+
+
+class _SocksHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args, **kw):
+        self._proxy = kw.pop("socks_proxy")
+        http.client.HTTPConnection.__init__(self, *args, **kw)
+
+    def connect(self):
+        self.sock = socks5_connect(self._proxy[0], self._proxy[1], self.host, self.port, self.timeout)
+
+
+class _SocksHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kw):
+        self._proxy = kw.pop("socks_proxy")
+        kw.pop("context", None)
+        kw.pop("check_hostname", None)
+        http.client.HTTPSConnection.__init__(self, *args, **kw)
+
+    def connect(self):
+        raw = socks5_connect(self._proxy[0], self._proxy[1], self.host, self.port, self.timeout)
+        self.sock = ssl.create_default_context().wrap_socket(raw, server_hostname=self.host)
+
+
+class _SocksHandler(urllib.request.HTTPHandler, urllib.request.HTTPSHandler):
+    def __init__(self, proxy):
+        urllib.request.HTTPHandler.__init__(self)
+        urllib.request.HTTPSHandler.__init__(self)
+        self.proxy = proxy
+
+    def http_open(self, req):
+        return self.do_open(lambda host, **kw: _SocksHTTPConnection(host, socks_proxy=self.proxy, **kw), req)
+
+    def https_open(self, req):
+        return self.do_open(lambda host, **kw: _SocksHTTPSConnection(host, socks_proxy=self.proxy, **kw), req)
+
+
+def describe_proxy(proxy):
+    """Short text for the log about how the bot will reach Telegram."""
+    if proxy == "none":
+        return "directly (system proxy settings ignored)"
+    if proxy:
+        return "through the proxy " + proxy
+    system = urllib.request.getproxies()
+    return ("through the Windows/system proxy " + str(system)) if system else "directly (no proxy configured)"
+
+
 class Tg:
+    """proxy: ""  = use the system's proxy settings (the default);  "none" = go direct, ignore system proxy settings;
+              "http://host:port" = an HTTP proxy;  "socks5://host:port" = a SOCKS5 proxy (no password)."""
+
     def __init__(self, token, api_base="https://api.telegram.org", proxy=""):
         self.base = "%s/bot%s/" % (api_base.rstrip("/"), token)
+        proxy = (proxy or "").strip()
         handlers = []
-        if proxy:
+        if proxy.lower() == "none":
+            handlers.append(urllib.request.ProxyHandler({}))
+        elif proxy.lower().startswith("socks5://") or proxy.lower().startswith("socks5h://"):
+            hostport = proxy.split("://", 1)[1].rstrip("/")
+            host, _, port = hostport.rpartition(":")
+            handlers.append(_SocksHandler((host or "127.0.0.1", int(port or 1080))))
+        elif proxy:
             handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
         self.opener = urllib.request.build_opener(*handlers)
 
@@ -338,7 +439,8 @@ class Store:
                 units INTEGER, specials INTEGER, heroes INTEGER, strength INTEGER, created REAL);
             CREATE TABLE IF NOT EXISTS chats (chat_id INTEGER PRIMARY KEY, lang TEXT);
         """)
-        self._migrate("games", {"host_deck_id": "INTEGER", "guest_deck_id": "INTEGER"})
+        self._migrate("games", {"host_deck_id": "INTEGER", "guest_deck_id": "INTEGER",
+                                "host_got_link": "INTEGER", "guest_got_link": "INTEGER", "reminded": "INTEGER"})
         self._migrate("results", {"host_delta": "INTEGER", "guest_delta": "INTEGER", "host_rating": "INTEGER", "guest_rating": "INTEGER"})
         self._migrate("users", {"lang": "TEXT"})
         self.db.commit()
@@ -534,6 +636,18 @@ def validate_deck(cards, deck):
     return problems, {"units": units, "specials": specials, "heroes": heroes, "strength": strength, "total": units + specials}
 
 
+# Starter decks: one per classic faction, 25 units + 5 specials each, all passing validate_deck.
+# A player with no saved deck is given one automatically when a challenge is accepted, so their
+# private game link always carries a deck and a brand-new player is never stuck at a dead end.
+STARTER_DECKS = [
+    "GWD1.00m1811i11c11711g11j10i10u10g10j10h10k11e11k10v10w11011111511610x10y10r10s11210310010d1021011bm",  # Northern Realms
+    "GWD1.11m2612a12q12311q12c12g12h11t12712512o12p12012112212412d12e12f12j12k12m12n11u10310010d10210f1fq",  # Nilfgaardian Empire
+    "GWD1.22u3b13n13213p13q13313413513j13y14013g13h13i13l13m14114214413a13613713813913k10310010d10210c1ql",  # Monsters
+    "GWD1.3474j14p14e14z15714f14g14r15215015315415514b14c14d14k14l14w14x14y14m14n14i14t10310010d1021011nu",  # Scoia'tael
+    "GWD1.45b5x15v16915p16825u16616315i15j15k15n15o15q15r16216a26b25l15y15z16710310010d1021011po",          # Skellige
+]
+
+
 def elo_change(ra, rb, score_a, k):
     """Rating points player A gains (player B loses the same)."""
     expected = 1.0 / (1.0 + 10 ** ((rb - ra) / 400.0))
@@ -594,7 +708,8 @@ def command_of(text, bot_username):
 class Bot:
     def __init__(self, cfg, tg=None):
         for key, value in (("api_base", "https://api.telegram.org"), ("proxy", ""), ("challenge_minutes", 15), ("auto_confirm_hours", 12),
-                           ("game_hours", 12), ("max_decks", 6), ("elo_k", 32), ("db_path", os.path.join(BASE, "gwent.db"))):
+                           ("game_hours", 12), ("max_decks", 6), ("elo_k", 32), ("reminder_minutes", 5),
+                           ("db_path", os.path.join(BASE, "gwent.db"))):
             cfg.setdefault(key, value)
         self.cfg = cfg
         self.tg = tg or Tg(cfg["token"], cfg["api_base"], cfg["proxy"])
@@ -653,22 +768,43 @@ class Bot:
                 return code
 
     # ---- main loop
+    def explain_network_error(self, e):
+        return ("Cannot reach Telegram (%s).\n"
+                "   The bot is trying to connect %s.\n"
+                "   Usual causes: your VPN is off, or it only works inside the browser (the bot needs a VPN that covers the whole PC, "
+                "or the VPN's proxy address in config.json \"proxy\"); or Windows has a proxy setting for a program that is not running "
+                "(try \"proxy\": \"none\"). See the README, section 'Cannot reach Telegram'. Retrying..." %
+                (e, describe_proxy(self.cfg.get("proxy", ""))))
+
     def run(self):
-        me = self.tg.call("getMe")
+        backoff = 3
+        while True:                      # the first call also retries instead of stopping the bot
+            try:
+                me = self.tg.call("getMe")
+                break
+            except TgError as e:
+                if e.code in (401, 404):
+                    raise SystemExit("Telegram says the token in config.json is wrong (%s). Copy it again from @BotFather." % e)
+                log.warning("Telegram answered with an error: %s", e)
+            except Exception as e:
+                log.warning(self.explain_network_error(e))
+            time.sleep(backoff)
+            backoff = min(backoff * 2, 10)
         self.username = me["username"]
-        log.info("Bot @%s is running. Game page: %s", self.username, self.cfg["pages_url"])
+        log.info("Bot @%s is running (reaching Telegram %s). Game page: %s", self.username, describe_proxy(self.cfg.get("proxy", "")),
+                 self.cfg["pages_url"])
         offset = int(self.store.meta("offset", 0) or 0)
         last_sweep = 0.0
         backoff = 2
         while True:
             try:
-                updates = self.tg.call("getUpdates", {"offset": offset, "timeout": 30,
-                                                      "allowed_updates": ["message", "callback_query"]}, timeout=45)
+                updates = self.tg.call("getUpdates", {"offset": offset, "timeout": 15,
+                                                      "allowed_updates": ["message", "callback_query"]}, timeout=25)
                 backoff = 2
             except Exception as e:
-                log.warning("Cannot reach Telegram (%s). Retrying in %ss (is your VPN on?)", e, backoff)
+                log.warning("Cannot reach Telegram (%s). Retrying in %ss. (VPN on? See the README, 'Cannot reach Telegram'.)", e, backoff)
                 time.sleep(backoff)
-                backoff = min(backoff * 2, 60)
+                backoff = min(backoff * 2, 10)
                 continue
             for u in updates:
                 offset = u["update_id"] + 1
@@ -731,6 +867,15 @@ class Bot:
                 return False                     # not for this bot
         if chat["type"] == "private":
             if self.store.lang_user(user["id"]):
+                return False
+            cmd, arg = command_of(text, self.username)
+            if cmd == "start" and arg.startswith(("g_", "r_")):
+                # a game link or a result report must never wait behind the language question:
+                # borrow the group's language for this player instead (they can change it with /language)
+                code = arg[2:].upper() if arg.startswith("g_") else (parse_report(arg) or {}).get("code")
+                g = self.store.game(code) if code else None
+                if g and self.store.lang_chat(g["chat_id"]):
+                    self.store.set_lang_user(user["id"], self.store.lang_chat(g["chat_id"]))
                 return False
             self.ask_language(user["id"], u, "lang_prompt", "lg")
             return True
@@ -895,11 +1040,38 @@ class Bot:
         name = user_name(user)
         self.store.run("UPDATE games SET guest_id=?, guest_name=?, state='accepted', updated=? WHERE code=?",
                        (user["id"], name, time.time(), g["code"]))
+        # a player with no deck (brand new, or never saved one) is given a starter deck now,
+        # so their private game link always carries a deck and nobody hits a dead end
+        given = []
+        for uid, uname in ((g["host_id"], g["host_name"]), (user["id"], name)):
+            deck, was_given = self.ensure_starter_deck(uid)
+            if was_given and deck:
+                given.append(self.tt(here, "starter_given", name=mention(uid, uname),
+                                     faction=esc(self.faction_name(here, deck["faction"]))))
         text = self.tt(here, "accepted_text", host=mention(g["host_id"], g["host_name"]), guest=mention(user["id"], name))
+        if given:
+            text += "\n\n" + "\n".join(given)
         markup = {"inline_keyboard": [[{"text": self.tt(here, "btn_get_link"), "url": "https://t.me/%s?start=g_%s" % (self.username, g["code"])}],
                                       [{"text": self.tt(here, "btn_cancel_game"), "callback_data": "can:" + g["code"]}]]}
+        self.answer(cb["id"], self.tt(here, "accepted_ans"))   # answer first: the button stops spinning at once
         self.edit(g["chat_id"], g["msg_id"], text, markup)
-        self.answer(cb["id"], self.tt(here, "accepted_ans"))
+
+    def ensure_starter_deck(self, uid):
+        """(deck, given): a player with no saved deck is given a starter deck (saved as an ordinary
+        deck, set active). A player who already has decks is left alone. The faction rotates by
+        user id, so two brand-new players usually do not mirror each other."""
+        if self.store.decks(uid):
+            return self.store.active_deck(uid), False
+        code = STARTER_DECKS[abs(uid) % len(STARTER_DECKS)]
+        deck, err = decode_deck(code)
+        problems, stats = validate_deck(self.cards, deck) if deck else ([("starter", {})], None)
+        if err or problems:
+            log.warning("starter deck %s does not validate (%s %s)", code, err, problems)
+            return None, False
+        name = "Starter — %s" % self.cards.faction(deck["faction"])
+        did = self.store.add_deck(uid, name, code, deck, stats)
+        self.store.run("UPDATE users SET active_deck=? WHERE user_id=?", (did, uid))
+        return self.store.deck(did), True
 
     # ---- private game links (with the player's deck)
     def chosen_deck(self, g, uid):
@@ -913,6 +1085,7 @@ class Bot:
     def link_message(self, g, uid):
         role = "host" if uid == g["host_id"] else "guest"
         other = g["guest_name"] if role == "host" else g["host_name"]
+        self.ensure_starter_deck(uid)      # the link must always carry a deck, even for a brand-new player
         d = self.chosen_deck(g, uid)
         if d:
             deck_line = self.tt(uid, "deck_line", name=esc(d["name"]), stats=esc(self.deck_stats_line(d, uid)))
@@ -937,6 +1110,8 @@ class Bot:
             return self.send(chat, self.tt(chat, "still_waiting"))
         if g["state"] != "accepted":
             return self.send(chat, self.tt(chat, "game_over_already"))
+        col = "host_got_link" if user["id"] == g["host_id"] else "guest_got_link"
+        self.store.run("UPDATE games SET %s=1 WHERE code=?" % col, (code,))
         text, markup = self.link_message(g, user["id"])
         self.send(chat, text, markup)
 
@@ -949,8 +1124,8 @@ class Bot:
         col = "host_deck_id" if user["id"] == g["host_id"] else "guest_deck_id"
         self.store.run("UPDATE games SET %s=?, updated=? WHERE code=?" % col, (d["id"], time.time(), code))
         text, markup = self.link_message(self.store.game(code), user["id"])
+        self.answer(cb["id"], self.tt(user["id"], "gd_using", name=d["name"]))   # answer first: the button stops spinning at once
         self.edit(cb["message"]["chat"]["id"], cb["message"]["message_id"], text, markup)
-        self.answer(cb["id"], self.tt(user["id"], "gd_using", name=d["name"]))
 
     # ---- results
     def describe(self, g, rep, chat_id):
@@ -1384,6 +1559,22 @@ class Bot:
         now = time.time()
         for g in self.store.q("SELECT * FROM games WHERE state='open' AND created<?", (now - self.cfg["challenge_minutes"] * 60,)):
             self.close_game(g, "expired", self.tt(g["chat_id"], "expired"))
+        # an accepted game where a player still has not fetched their private link: remind them once, in the group
+        for g in self.store.q("SELECT * FROM games WHERE state='accepted' AND updated<? AND COALESCE(reminded, 0)=0",
+                              (now - self.cfg.get("reminder_minutes", 5) * 60,)):
+            waiting = [(uid, nm) for uid, nm, got in
+                       ((g["host_id"], g["host_name"], g["host_got_link"]), (g["guest_id"], g["guest_name"], g["guest_got_link"]))
+                       if uid and not got]
+            if not waiting:
+                continue
+            self.store.run("UPDATE games SET reminded=1 WHERE code=?", (g["code"],))
+            markup = {"inline_keyboard": [[{"text": self.tt(g["chat_id"], "btn_get_link"),
+                                            "url": "https://t.me/%s?start=g_%s" % (self.username, g["code"])}]]}
+            try:
+                self.send(g["chat_id"], self.tt(g["chat_id"], "link_reminder",
+                                                names=", ".join(mention(uid, nm) for uid, nm in waiting)), markup)
+            except Exception:
+                log.warning("link reminder failed for game %s", g["code"])
         cutoff = now - self.cfg["auto_confirm_hours"] * 3600
         for g in self.store.q("SELECT * FROM games WHERE state='accepted'"):
             reps = self.store.q("SELECT * FROM reports WHERE code=? ORDER BY ts", (g["code"],))
