@@ -441,9 +441,10 @@ def main():
 
     # --- 13. private /gwent: computer or a friend
     r = say_private(A, "/gwent")
-    check("Play with the computer" in r["text"] and "Play with a friend" in r["text"], "private /gwent offers computer or friend")
+    check("Play with the computer" in r["text"] and "Play with a friend" in r["text"] and "Change deck" in r["text"],
+          "private /gwent offers computer, friend, or changing the deck")
     btns = [b["callback_data"] for row in r["reply_markup"]["inline_keyboard"] for b in row]
-    check(btns == ["pv:ai", "pv:friend"], "the two choices are buttons")
+    check(btns == ["pv:ai", "pv:friend", "pv:deck"], "the three choices are buttons")
     n = len(fake.sent)
     fake.tap(A, "pv:ai", chat=A["id"], msg_id=r["message_id"])
     wait(lambda: len(fake.sent) > n, "AI game offered")
@@ -604,6 +605,49 @@ def main():
           "an admin switches the group's language with /lang en")
     fake.say(A, GROUP2, "/lang fa")
     wait(lambda: bot.store.lang_chat(GROUP2) == "fa", "and back to Persian")
+
+    # --- 16. change deck: switch between saved decks, or make a new one in the game
+    # K has one deck (realms, active). The change screen lists it and offers the game editor.
+    r = say_private(K, "/gwent")
+    n = len(fake.sent)
+    fake.tap(K, "pv:deck", chat=K["id"], msg_id=r["message_id"])
+    wait(lambda: len(fake.sent) > n, "change deck screen")
+    ch = fake.sent[-1]
+    check("Change your deck" in ch["text"], "Change deck explains the choice")
+    urls = [b["url"] for row in ch["reply_markup"]["inline_keyboard"] for b in row if "url" in b]
+    check(len(urls) == 1 and "edit=1" in urls[0] and "?d=" + realms in urls[0] and "bot=GwentTestBot" in urls[0],
+          "Make a new deck opens the game editor with the current deck loaded")
+    use_btns = [b["callback_data"] for row in ch["reply_markup"]["inline_keyboard"] for b in row
+                if b.get("callback_data", "").startswith("du:")]
+    check(len(use_btns) == 1, "each saved deck has a Use button")
+    # the game asked K to save a deck: pasting its code saves it AND makes it the default
+    r = say_private(K, "/start save")
+    check("Save your deck" in r["text"] and "Paste it here" in r["text"], "/start save asks for the pasted code")
+    r = say_private(K, other)
+    check("now your active deck" in r["text"], "a deck saved from the game becomes the default")
+    check(len(bot.store.decks(14)) == 2 and bot.store.active_deck(14)["code"] == other,
+          "the new deck is saved and active")
+    # pasting the same code again (after another /start save) just makes that deck the default
+    say_private(K, "/start save")
+    r = say_private(K, other)
+    check("already have this deck saved" in r["text"] and "now your default deck" in r["text"],
+          "re-pasting a saved deck makes it the default instead of duplicating it")
+    check(len(bot.store.decks(14)) == 2, "no duplicate deck is created")
+    # switching back with the Use button on the change screen
+    realms_id = next(d["id"] for d in bot.store.decks(14) if d["code"] == realms)
+    n = len(fake.sent)
+    fake.tap(K, "du:%d" % realms_id, chat=K["id"], msg_id=ch["message_id"])
+    wait(lambda: bot.store.active_deck(14)["code"] == realms, "Use switches the default deck")
+    # /decks also carries the Make a new deck button now
+    r = say_private(K, "/decks")
+    urls = [b["url"] for row in r["reply_markup"]["inline_keyboard"] for b in row if "url" in b]
+    check(len(urls) == 1 and "edit=1" in urls[0], "/decks offers making a new deck in the game")
+    # the game sends the player back to pick a friend for online play
+    n = len(fake.sent)
+    fake.say(K, K["id"], "/start play", group=False)
+    wait(lambda: len(fake.sent) > n, "friend picker from the game")
+    check("Who do you want to challenge" in fake.sent[-1]["text"] and bot.pending_invite.get(14),
+          "/start play opens the friend picker")
 
     print("\nALL %d CHECKS PASSED" % ok_count)
     fake.stop()

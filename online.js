@@ -593,6 +593,57 @@
         };
         anchor.parentNode.insertBefore(cb, anchor.nextSibling.nextSibling);
     }
+
+    // --- "Save deck to Telegram": copy the code, open the bot (it asks for the paste),
+    // then offer what to play next — computer right here, or online back in the bot ---
+    // (a web page cannot push the code into the bot by itself: a Telegram deep link
+    // carries 64 characters at most and a deck code is about 85, so the paste is the one step)
+    function showAfterSave(code) {
+        let p = document.getElementById("deck-after-save");
+        if (!p) {
+            p = document.createElement("div");
+            p.id = "deck-after-save";
+            p.style.cssText = "display:none;position:fixed;inset:0;z-index:99993;background:rgba(0,0,0,.82);align-items:center;justify-content:center;font-family:sans-serif;color:#e8c26a";
+            p.innerHTML = "<div style='background:#241d12;border:1px solid #8a6a22;border-radius:12px;padding:22px 26px;max-width:88vw;text-align:center'>" +
+                "<h3 style='margin:0 0 6px 0;color:#e8c26a'>" + L2("Your deck is ready — what next?", "دک شما آماده است — بعد چه؟") + "</h3>" +
+                "<p style='margin:0 0 14px 0;color:#cbb26a;font-size:14px'>" + L2("Paste the code in the bot chat to save it as your default deck.", "کد را در چت ربات بفرستید تا دک پیش‌فرض‌تان شود.") + "</p>" +
+                "<button id='das-ai' style='background:#e1b95a;color:#1c1710;border:0;border-radius:8px;padding:10px 18px;font:700 15px sans-serif;margin:4px;cursor:pointer'>" + L2("🤖 Play with the computer", "🤖 بازی با کامپیوتر") + "</button>" +
+                "<button id='das-online' style='background:#e1b95a;color:#1c1710;border:0;border-radius:8px;padding:10px 18px;font:700 15px sans-serif;margin:4px;cursor:pointer'>" + L2("⚔️ Play online", "⚔️ بازی آنلاین") + "</button><br>" +
+                "<button id='das-close' style='background:#3a3122;color:#e8c26a;border:1px solid #8a6a22;border-radius:8px;padding:8px 16px;font:600 14px sans-serif;margin:8px 4px 0 4px;cursor:pointer'>" + L2("Keep editing", "ادامهٔ ویرایش") + "</button></div>";
+            document.body.appendChild(p);
+            p.querySelector("#das-ai").onclick = () => {
+                const q = new URLSearchParams(location.search);
+                q.set("ai", "1"); q.set("d", code); q.delete("edit");
+                location.href = location.pathname + "?" + q.toString();
+            };
+            p.querySelector("#das-online").onclick = () => {
+                const bot = NET.config.botName;
+                if (bot) window.open("https://t.me/" + bot + "?start=play", "_blank");
+                else NET.toast(L2("Open the Gwent bot and send /gwent to play online.", "ربات گوئنت را باز کنید و /gwent بفرستید تا آنلاین بازی کنید."), 6000);
+                p.style.display = "none";
+            };
+            p.querySelector("#das-close").onclick = () => { p.style.display = "none"; };
+        }
+        p.style.display = "flex";
+    }
+    if (anchor) {
+        const sb = document.createElement("button");
+        sb.id = "save-deck-telegram"; sb.className = anchor.className; sb.textContent = L2("Save deck to Telegram", "ذخیرهٔ دک در تلگرام");
+        sb.style.cssText = "position:absolute;top:94%;left:68.8%;height:3.5%;font-size:.98vw;border-radius:.5vw";
+        sb.onclick = async () => {
+            let code;
+            try { code = NET.deckCode(); } catch (e) { return NET.toast(e.message, 6000); }
+            const bot = NET.config.botName;
+            const openBot = () => { if (bot) window.open("https://t.me/" + bot + "?start=save", "_blank"); };
+            const where = bot ? L2("your private chat with @" + bot, "چت خصوصی‌تان با @" + bot)
+                              : L2("your private chat with the Gwent bot", "چت خصوصی‌تان با ربات گوئنت");
+            try { await navigator.clipboard.writeText(code); NET.toast(L2("Deck code copied. Paste it in " + where + " to save it as your default deck.", "کد دک کپی شد. آن را در " + where + " بفرستید تا دک پیش‌فرض‌تان شود."), 7000); }
+            catch (e) { window.prompt(L2("Copy this deck code, then paste it in " + where + ":", "این کد دک را کپی کنید و در " + where + " بفرستید:"), code); }
+            openBot();
+            showAfterSave(code);
+        };
+        anchor.parentNode.insertBefore(sb, anchor.nextSibling.nextSibling.nextSibling);
+    }
     // a link from the bot can carry the player's chosen deck (?d=GWD1....): load it into the deck builder
     const pDeck = qs.get("d");
     // ?ai=1 (and no online game) is a solo game against the computer: start it by itself once the deck is in
@@ -610,6 +661,10 @@
         if (document.readyState === "complete") loadIt(); else window.addEventListener("load", loadIt);
     } else if (wantAI) {
         if (document.readyState === "complete") startAI(); else window.addEventListener("load", startAI);
+    }
+    // ?edit=1: the player came from the bot to make a deck — point them at the save button
+    if (qs.get("edit") === "1") {
+        setTimeout(() => NET.toast(L2("Edit your deck, then press “Save deck to Telegram”.", "دک خود را ویرایش کنید، سپس «ذخیرهٔ دک در تلگرام» را بزنید."), 8000), 7500);
     }
 
     // --- connection ---

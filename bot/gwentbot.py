@@ -53,7 +53,7 @@ _TEXTS = [
     ("help",
      "<b>Gwent in your browser</b>\n"
      "/gwent - challenge the group (or reply to someone's message with /gwent to challenge them); "
-     "in a private chat, play with the computer or invite a friend\n"
+     "in a private chat, play with the computer, invite a friend, or change your deck\n"
      "/me - your account: rating, record, history (reply to someone to see theirs)\n"
      "/top - rating leaderboard of this group\n"
      "/cancel - cancel your open challenge\n"
@@ -68,7 +68,7 @@ _TEXTS = [
      "When the match ends, press <i>Report result to Telegram</i> on the game page.",
      "<b>گوئنت در مرورگر</b>\n"
      "/gwent - گروه را به یک بازی دعوت کنید (یا روی پیام یک نفر ریپلای کنید و /gwent بزنید تا فقط او را به چالش بکشید)؛ "
-     "در چت خصوصی، با کامپیوتر بازی کنید یا یک دوست را دعوت کنید\n"
+     "در چت خصوصی، با کامپیوتر بازی کنید، یک دوست را دعوت کنید یا دک خود را عوض کنید\n"
      "/me - حساب شما: امتیاز، سابقه و تاریخچه (روی پیام کسی ریپلای کنید تا حساب او را ببینید)\n"
      "/top - جدول امتیازات این گروه\n"
      "/cancel - لغو چالش باز شما\n"
@@ -147,12 +147,30 @@ _TEXTS = [
     ("pv_title",
      "⚔️ <b>Gwent — who do you want to play?</b>\n\n"
      "🤖 <b>Play with the computer</b> — a quick game against the AI, just for practice (no rating).\n"
-     "⚔️ <b>Play with a friend</b> — I'll send them an invite in a private message.",
+     "⚔️ <b>Play with a friend</b> — I'll send them an invite in a private message.\n"
+     "🃏 <b>Change deck</b> — switch between your saved decks, or make a new one in the game.",
      "⚔️ <b>گوئنت — با چه کسی می‌خواهید بازی کنید؟</b>\n\n"
      "🤖 <b>بازی با کامپیوتر</b> — یک بازی سریع با هوش مصنوعی، فقط برای تمرین (بدون امتیاز).\n"
-     "⚔️ <b>بازی با یک دوست</b> — در یک پیام خصوصی برای او دعوت می‌فرستم."),
+     "⚔️ <b>بازی با یک دوست</b> — در یک پیام خصوصی برای او دعوت می‌فرستم.\n"
+     "🃏 <b>تغییر دک</b> — بین دک‌های ذخیره‌شده‌تان جابه‌جا شوید یا در بازی یکی جدید بسازید."),
     ("btn_ai", "🤖 Play with the computer", "🤖 بازی با کامپیوتر"),
     ("btn_friend", "⚔️ Play with a friend", "⚔️ بازی با یک دوست"),
+    ("btn_change_deck", "🃏 Change deck", "🃏 تغییر دک"),
+    ("btn_new_deck", "✨ Make a new deck", "✨ ساخت دک جدید"),
+    ("change_title",
+     "🃏 <b>Change your deck</b>\n\n"
+     "Tap a deck's <b>Use</b> button to make it your default — every game link from then on uses it.\n\n"
+     "<b>Make a new deck</b> opens the game with your current deck loaded. Edit it there, press "
+     "<b>Save deck to Telegram</b>, and paste the code here — it becomes your default.",
+     "🃏 <b>تغییر دک</b>\n\n"
+     "برای اینکه دکی دک پیش‌فرض‌تان شود، دکمهٔ <b>استفاده</b> آن را بزنید — از آن به بعد همهٔ لینک‌های بازی با آن دک باز می‌شوند.\n\n"
+     "<b>ساخت دک جدید</b> بازی را با دک فعلی‌تان باز می‌کند. آنجا ویرایشش کنید، <b>ذخیرهٔ دک در تلگرام</b> را بزنید "
+     "و کد را اینجا بفرستید — دک پیش‌فرض‌تان می‌شود."),
+    ("save_prompt",
+     "📋 <b>Save your deck</b>\n\nThe game copied your deck code. Paste it here and I'll save it as your default deck.",
+     "📋 <b>ذخیرهٔ دک</b>\n\nبازی کد دک شما را کپی کرد. آن را اینجا بفرستید تا ذخیره‌اش کنم و دک پیش‌فرض‌تان شود."),
+    ("d_dup_default", "You already have this deck saved as #{n} ({name}) — it's now your default deck.",
+     "این دک را قبلاً با شمارهٔ {n} ذخیره کرده‌اید ({name}) — اکنون دک پیش‌فرض شماست."),
     ("ai_text",
      "🤖 <b>Your game against the computer</b>\n\n🃏 Your deck: <b>{name}</b>\n{stats}\n\n"
      "Press <b>Open the game</b> and the match starts straight away. It's just practice: no rating, "
@@ -778,6 +796,7 @@ class Bot:
         self.username = cfg.get("username") or ""
         self.pending = {}          # what a person asked before choosing a language: key (user or group id) -> update
         self.pending_invite = {}   # user id -> True while the friend picker waits for a @username
+        self.pending_save = {}     # user id -> True while the game asked them to paste a deck code to save as default
 
     # ---- languages
     def L(self, chat_id):
@@ -1033,6 +1052,13 @@ class Bot:
             return self.deliver_link(chat, user, arg[2:].upper())
         if arg.startswith("r_"):
             return self.handle_report(chat, user, arg)
+        if arg == "save":
+            # the game opened the bot after "Save deck to Telegram": the player pastes the copied code next
+            self.pending_save[user["id"]] = True
+            return self.send(chat, self.tt(chat, "save_prompt"))
+        if arg == "play":
+            # the game sent the player back to pick someone to play online with
+            return self.show_friend_picker(chat, user)
         u = self.store.user(user["id"])
         self.send(chat, self.tt(chat, "welcome", name=esc(u["name"]), rating=u["rating"]))
         if self.should_ask_starter(user["id"]):
@@ -1090,7 +1116,8 @@ class Bot:
         chat_id = m["chat"]["id"]
         if private:
             markup = {"inline_keyboard": [[{"text": self.tt(chat_id, "btn_ai"), "callback_data": "pv:ai"}],
-                                          [{"text": self.tt(chat_id, "btn_friend"), "callback_data": "pv:friend"}]]}
+                                          [{"text": self.tt(chat_id, "btn_friend"), "callback_data": "pv:friend"}],
+                                          [{"text": self.tt(chat_id, "btn_change_deck"), "callback_data": "pv:deck"}]]}
             return self.send(chat_id, self.tt(chat_id, "pv_title"), markup)
         target = None
         rt = m.get("reply_to_message")
@@ -1203,6 +1230,29 @@ class Bot:
         if g["msg_id"]:
             self.edit(g["chat_id"], g["msg_id"], text, markup)
 
+    def show_friend_picker(self, chat_id, user):
+        """Who to challenge: recent opponents as buttons, or a @username (used by /gwent and by /start play)."""
+        rows = self.store.q(
+            "SELECT DISTINCT CASE WHEN host_id=? THEN guest_id ELSE host_id END AS other FROM games "
+            "WHERE (host_id=? OR guest_id=?) AND guest_id IS NOT NULL AND state IN ('accepted','confirmed') "
+            "ORDER BY created DESC LIMIT 5", (user["id"], user["id"], user["id"]))
+        kb = [[{"text": self.store.name(r["other"]), "callback_data": "pv:fo:%d" % r["other"]}] for r in rows if r["other"]]
+        markup = {"inline_keyboard": kb} if kb else None
+        self.pending_invite[user["id"]] = True
+        return self.send(chat_id, self.tt(chat_id, "friend_pick"), markup)
+
+    def editor_link(self, uid):
+        """The web deck editor, with the player's current deck loaded (or empty for a brand-new deck)."""
+        d = self.store.active_deck(uid)
+        if d:
+            return "%s?d=%s&edit=1&lang=%s&bot=%s" % (self.cfg["pages_url"], d["code"], self.L(uid), self.username)
+        return "%s?edit=1&lang=%s&bot=%s" % (self.cfg["pages_url"], self.L(uid), self.username)
+
+    def change_deck_view(self, uid):
+        self.ensure_starter_deck(uid)   # a player with no deck gets a starter first, so there is something to edit
+        text, markup = self.decks_view(uid)
+        return self.tt(uid, "change_title") + "\n\n" + text, markup
+
     # ---- private /gwent: computer or a friend
     def cb_private_play(self, cb, user, rest):
         chat_id = cb["message"]["chat"]["id"]
@@ -1216,15 +1266,12 @@ class Bot:
             return self.send(chat_id, self.tt(chat_id, "ai_text", name=esc(deck["name"]),
                                               stats=esc(self.deck_stats_line(deck, chat_id))), markup)
         if rest == "friend":
-            rows = self.store.q(
-                "SELECT DISTINCT CASE WHEN host_id=? THEN guest_id ELSE host_id END AS other FROM games "
-                "WHERE (host_id=? OR guest_id=?) AND guest_id IS NOT NULL AND state IN ('accepted','confirmed') "
-                "ORDER BY created DESC LIMIT 5", (user["id"], user["id"], user["id"]))
-            kb = [[{"text": self.store.name(r["other"]), "callback_data": "pv:fo:%d" % r["other"]}] for r in rows if r["other"]]
-            markup = {"inline_keyboard": kb} if kb else None
-            self.pending_invite[user["id"]] = True
             self.answer(cb["id"])
-            return self.send(chat_id, self.tt(chat_id, "friend_pick"), markup)
+            return self.show_friend_picker(chat_id, user)
+        if rest == "deck":
+            self.answer(cb["id"])
+            text, markup = self.change_deck_view(user["id"])
+            return self.send(chat_id, text, markup)
         if rest.startswith("fo:"):
             try:
                 fid = int(rest[3:])
@@ -1644,9 +1691,14 @@ class Bot:
         problems, stats = validate_deck(self.cards, deck)
         if problems:
             return self.send(chat, self.tt(chat, "d_invalid", items="\n".join("• " + self.problem_text(chat, p) for p in problems[:8])))
+        make_default = user["id"] in self.pending_save   # pasted after tapping Save deck in the game
         mine = self.store.decks(user["id"])
         for i, d in enumerate(mine, 1):
             if d["code"] == code:
+                if make_default:
+                    self.pending_save.pop(user["id"], None)
+                    self.store.run("UPDATE users SET active_deck=? WHERE user_id=?", (d["id"], user["id"]))
+                    return self.send(chat, self.tt(chat, "d_dup_default", n=i, name=esc(d["name"])))
                 return self.send(chat, self.tt(chat, "d_dup", n=i, name=esc(d["name"])))
         if len(mine) >= self.cfg["max_decks"]:
             return self.send(chat, self.tt(chat, "d_max", n=len(mine)))
@@ -1654,16 +1706,18 @@ class Bot:
         did = self.store.add_deck(user["id"], name, code, deck, stats)
         u = self.store.user(user["id"])
         first = not u["active_deck"] or not self.store.deck(u["active_deck"])
-        if first:
+        if first or make_default:
+            self.pending_save.pop(user["id"], None)
             self.store.run("UPDATE users SET active_deck=? WHERE user_id=?", (did, user["id"]))
-        note = self.tt(chat, "d_note_active") if first else self.tt(chat, "d_note_choose", n=len(mine) + 1)
+        note = self.tt(chat, "d_note_active") if (first or make_default) else self.tt(chat, "d_note_choose", n=len(mine) + 1)
         self.send(chat, self.tt(chat, "d_saved", n=len(mine) + 1, name=esc(name), stats=esc(self.deck_stats_line(self.store.deck(did), chat)),
                                 note=note))
 
     def decks_view(self, uid):
         ds = self.store.decks(uid)
+        new_row = [{"text": self.tt(uid, "btn_new_deck"), "url": self.editor_link(uid)}]
         if not ds:
-            return self.tt(uid, "d_none"), None
+            return self.tt(uid, "d_none"), {"inline_keyboard": [new_row]}
         active = self.store.active_deck(uid)
         lines = [self.tt(uid, "d_list_title", n=len(ds), max=self.cfg["max_decks"])]
         rows = []
@@ -1674,6 +1728,7 @@ class Bot:
                          {"text": self.tt(uid, "btn_view"), "callback_data": "dv:%d" % d["id"]},
                          {"text": self.tt(uid, "btn_delete"), "callback_data": "dd:%d" % d["id"]}])
         lines.append(self.tt(uid, "d_rename_hint"))
+        rows.append(new_row)
         return "\n".join(lines), {"inline_keyboard": rows}
 
     def deck_detail(self, d, chat_id):
