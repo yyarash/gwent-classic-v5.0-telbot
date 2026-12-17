@@ -148,6 +148,8 @@ def main():
     fake.tap(B, "cf:" + code)
     final = wait(lambda: next((s for s in fake.sent if s["chat_id"] == GROUP and "wins" in s["text"]), None), "result posted in the group")
     check("Arash" in final["text"] and "2 – 0" in final["text"], "group result names the winner and round score")
+    check("Passiflora" in final["text"] and "Not bad" in final["text"],
+          "the result is flavoured: Passiflora for the winner, a kind word for the loser")
     check("Northern Realms" in final["text"] and "Round 2:  6" in final["text"], "faction and rounds shown")
     check(bot.store.game(code)["state"] == "confirmed", "game confirmed")
 
@@ -181,6 +183,9 @@ def main():
     fake.say(A, A["id"], "/start " + p2, group=False)
     f2 = wait(lambda: next((s for s in fake.sent if s["chat_id"] == GROUP and "🏆" in s["text"] and "Arash" in s["text"] and s is not final), None), "matching reports record the result")
     check("Round 2:  7  =  7" in f2["text"], "a drawn round is shown")
+    draw_text = bot.describe(bot.store.game(code2), {"winner": "D", "rounds": [(5, 5), (3, 3)],
+                                                     "fac": None, "lead": None, "best": None}, GROUP)
+    check("Nilfgaard" in draw_text, "a drawn result is flavoured with the Nilfgaard tie rule")
 
     # --- 7. disagreement
     m3, code3 = new_challenge(fake, A)
@@ -222,6 +227,7 @@ def main():
     fake.say(C, C["id"], "/start", group=False)
     wait(lambda: any("Welcome, <b>Cyrus</b>" in s["text"] for s in fake.sent[n:]), "welcome")
     check(any("rating 1000" in s["text"] for s in fake.sent[n:]), "new player gets a welcome and an account")
+    check(any("White Orchard" in s["text"] for s in fake.sent[n:]), "the welcome name-checks the White Orchard tavern")
     realms, (rf, rl, rc) = make_deck(bot, "realms")
     monsters, _ = make_deck(bot, "monsters", units=26)
     check(len(realms) < 200, "deck codes are short enough to paste (%d characters)" % len(realms))
@@ -463,18 +469,20 @@ def main():
     wait(lambda: len(fake.sent) > n, "invite sent")
     inv = next(s for s in fake.sent[n:] if s["chat_id"] == B["id"])
     check(any(l in inv["text"] for l in ("Up for a few rounds of Gwent?", "How about a round of Gwent?",
-                                        "Let's lay 'em down.")),
-          "the invite is a Witcher-flavoured DM with one of Geralt's three Gwent invitations")
-    # the opener rotates: three codes chosen to land in each of the three buckets
-    check((bot.invite_line(B["id"], "c"), bot.invite_line(B["id"], "a"), bot.invite_line(B["id"], "b")) ==
-          ("Up for a few rounds of Gwent?", "How about a round of Gwent?", "Let's lay 'em down."),
-          "the invite opener rotates across all three lines")
+                                        "Let's lay 'em down.", "You ever play gwent?")),
+          "the invite is a Witcher-flavoured DM with one of Geralt's four Gwent invitations")
+    # the opener rotates: four codes chosen to land in each of the four buckets
+    check((bot.invite_line(B["id"], "d"), bot.invite_line(B["id"], "a"), bot.invite_line(B["id"], "b"),
+           bot.invite_line(B["id"], "c")) ==
+          ("Up for a few rounds of Gwent?", "How about a round of Gwent?", "Let's lay 'em down.",
+           "Just... curious. You ever play gwent?"),
+          "the invite opener rotates across all four lines")
     codeF = inv["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
     check(any("Invite sent to" in s["text"] for s in fake.sent[n:]), "the host is told the invite went out")
     n = len(fake.sent)
     fake.tap(B, "acc:" + codeF, chat=B["id"], msg_id=inv["message_id"])
     wait(lambda: bot.store.game(codeF)["state"] == "accepted", "friend accepted the DM invite")
-    check(any("Hmm" in e["text"] and "lay 'em down" in e["text"] for e in fake.edits),
+    check(any("Hmm" in e["text"] and "Lay 'em out" in e["text"] for e in fake.edits),
           "accepting answers with Geralt's line")
     check(any(s["chat_id"] == A["id"] and "accepted your challenge" in s["text"] for s in fake.sent[n:]),
           "the host is told when the friend accepts")
@@ -511,6 +519,8 @@ def main():
     check(sd == ["sd:0", "sd:1", "sd:2", "sd:3", "sd:4", "sd:skip"], "the five starter decks are offered, plus decide later")
     labels = [b["text"] for row in q["reply_markup"]["inline_keyboard"] for b in row]
     check(any("Monsters" in t for t in labels) and any("Skellige" in t for t in labels), "the buttons name the factions")
+    check("Five armies, five ways to win" in q["text"] and "Northern Realms draws a card" in q["text"],
+          "the deck question teaches the five faction perks")
     fake.tap(H, "sd:2", chat=H["id"], msg_id=q["message_id"])          # Monsters
     wait(lambda: bot.store.decks(11), "chosen deck saved")
     d = bot.store.decks(11)[0]

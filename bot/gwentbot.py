@@ -83,11 +83,15 @@ _TEXTS = [
      "پس از پایان بازی، در صفحهٔ بازی دکمهٔ «گزارش نتیجه به تلگرام» را بزنید."),
     ("welcome",
      "👋 Welcome, <b>{name}</b>! Your Gwent account is ready (rating {rating}).\n\n"
+     "Aldert Geert taught Geralt in a White Orchard tavern — now it's your turn. "
+     "Pick a deck, and let's lay 'em down.\n\n"
      "• /me - your rating, record and history\n"
      "• /decks - your saved decks\n"
      "• Save a deck: in the game press <i>Copy deck code</i>, then paste the code here.\n"
      "• Challenge your group with /gwent in the group chat.\n\n/help shows everything.",
      "👋 خوش آمدید، <b>{name}</b>! حساب گوئنت شما آماده است (امتیاز {rating}).\n\n"
+     "آلدرت گرت در میخانهٔ وایت اورچارد به گرالت گوئنت یاد داد — حالا نوبت شماست. "
+     "یک دک انتخاب کنید و کارت‌ها را بگذاریم روی میز.\n\n"
      "• /me - امتیاز، سابقه و تاریخچهٔ شما\n"
      "• /decks - دک‌های ذخیره‌شدهٔ شما\n"
      "• ذخیرهٔ دک: در بازی دکمهٔ «کپی کد دک» (Copy deck code) را بزنید و کد را اینجا بفرستید.\n"
@@ -112,9 +116,9 @@ _TEXTS = [
     ("own_challenge", "You can't accept your own challenge.", "نمی‌توانید چالش خودتان را قبول کنید."),
     ("someone_else", "This challenge is for someone else.", "این چالش برای شخص دیگری است."),
     ("accepted_text",
-     "Hmm… Why not. Let's lay 'em down.\n\n⚔️ {host} vs {guest}\n\nBoth players: tap the button to get your private game link, then open it on the device "
+     "Hmm… Why not. Lay 'em out.\n\n⚔️ {host} vs {guest}\n\nBoth players: tap the button to get your private game link, then open it on the device "
      "you will play on. The host opens first.",
-     "هوم… چرا که نه. کارت‌ها را بگذاریم روی میز.\n\n⚔️ {host} در برابر {guest}\n\nهر دو بازیکن: دکمه را بزنید تا لینک خصوصی بازی‌تان را بگیرید و آن را روی دستگاهی که "
+     "هوم… چرا که نه. کارت‌ها را رو کنید.\n\n⚔️ {host} در برابر {guest}\n\nهر دو بازیکن: دکمه را بزنید تا لینک خصوصی بازی‌تان را بگیرید و آن را روی دستگاهی که "
      "با آن بازی می‌کنید باز کنید. میزبان اول باز می‌کند."),
     ("btn_get_link", "🎮 Get my game link", "🎮 دریافت لینک بازی من"),
     ("btn_cancel_game", "✖ Cancel game", "✖ لغو بازی"),
@@ -123,9 +127,17 @@ _TEXTS = [
      "🃏 {name} is new here, so I gave them a starter deck ({faction}) — they can change it later with /decks.",
      "🃏 {name} تازه‌وارد است، پس یک دک آغازین ({faction}) به او دادم — بعداً با /decks می‌تواند آن را عوض کند."),
     ("starter_pick",
-     "🃏 <b>Choose your default deck</b>\n\nEvery game link I send you carries your chosen deck. "
+     "🃏 <b>Choose your default deck</b>\n\n"
+     "Five armies, five ways to win. Northern Realms draws a card after every round won; "
+     "Nilfgaard never loses a tie; Scoia'tael picks who starts; Monsters never truly leave; "
+     "Skellige rises again in round three.\n\n"
+     "Every game link I send you carries your chosen deck. "
      "Pick one of the five starter decks to begin with — you can build and save your own decks later with /decks.",
-     "🃏 <b>دک پیش‌فرضتان را انتخاب کنید</b>\n\nهر لینک بازی که برایتان می‌فرستم دک انتخابی شما را دارد. "
+     "🃏 <b>دک پیش‌فرضتان را انتخاب کنید</b>\n\n"
+     "پنج ارتش، پنج راه برای بردن. پادشاهی‌های شمال بعد از هر راندی که ببرد یک کارت می‌کشد؛ "
+     "امپراتوری نیلفگارد هیچ‌وقت مساوی را نمی‌بازد؛ اسکویاتل انتخاب می‌کند چه کسی شروع کند؛ "
+     "هیولاها هیچ‌وقت واقعاً نمی‌روند؛ اسکلیگه در راند سوم دوباره برمی‌خیزد.\n\n"
+     "هر لینک بازی که برایتان می‌فرستم دک انتخابی شما را دارد. "
      "برای شروع یکی از پنج دک آغازین را انتخاب کنید — بعداً با /decks می‌توانید دک‌های خودتان را بسازید و ذخیره کنید."),
     ("starter_chosen",
      "🃏 <b>{name}</b> is now your default deck.\n\nIt will be in every game link I send you. "
@@ -182,12 +194,13 @@ _TEXTS = [
     ("friend_pick",
      "⚔️ <b>Who do you want to challenge?</b>\n\nPick someone you've played with, or send me their @username.",
      "⚔️ <b>چه کسی را می‌خواهید به چالش بکشید؟</b>\n\nیکی از کسانی را که با او بازی کرده‌اید انتخاب کنید، یا نام کاربری‌اش (@username) را برایم بفرستید."),
-    # the invite opener rotates between three of Geralt's Gwent invitations,
+    # the invite opener rotates between four of Geralt's Gwent invitations,
     # so the DM doesn't read the same every time (a Geralt picture will ride
     # along with it once Michael sends one)
     ("invite_line_1", "Up for a few rounds of Gwent?", "چند دست گوئنت بازی می‌کنی؟"),
     ("invite_line_2", "How about a round of Gwent?", "یک دست گوئنت چطور است؟"),
     ("invite_line_3", "Let's lay 'em down.", "کارت‌ها را بگذاریم روی میز."),
+    ("invite_line_4", "Just... curious. You ever play gwent?", "فقط… کنجکاوم. تا حالا گوئنت بازی کردی؟"),
     ("invite_text",
      "🃏 <b>{line}</b>\n\n{host} challenges you to a game of Gwent. The cards are shuffled, "
      "the coin is in the air, and the tavern table is waiting.\n\n"
@@ -237,6 +250,12 @@ _TEXTS = [
     ("res_draw", "🤝 <b>A draw</b> between {host} and {guest}", "🤝 <b>مساوی</b> بین {host} و {guest}"),
     ("res_round", "Round {i}:  {a}  {mark}  {b}", "راند {i}:  {a}  {mark}  {b}"),
     ("res_best", "⭐ Strongest card on the board: <b>{card}</b> ({power})", "⭐ قوی‌ترین کارت روی میز: <b>{card}</b> ({power})"),
+    ("res_win_flavour", "Two rounds, and the table is yours. The Passiflora would be proud — one step closer to Gwent Master.",
+     "دو راند و میز مال شماست. پاسیفلورا به شما افتخار می‌کند — یک قدم به استاد گوئنت نزدیک‌تر."),
+    ("res_lose_flavour", "Not bad, {name}. Not bad at all — the cards were against you this time.",
+     "بد نبود، {name}. اصلاً بد نبود — این بار کارت‌ها با تو نبودند."),
+    ("res_draw_flavour", "A draw! Both gems spent, neither table taken — only Nilfgaard would have won that one.",
+     "مساوی! هر دو گوهر خرج شد و هیچ میزی گرفته نشد — فقط نیلفگارد بود که آن را می‌برد."),
     ("res_unconfirmed", "(Reported by one player; the other did not answer.)", "(توسط یک بازیکن گزارش شد؛ دیگری پاسخ نداد.)"),
     ("res_finished", "⚔️ {host} vs {guest} - finished.", "⚔️ {host} در برابر {guest} - تمام شد."),
     ("rating_line", "📈 {h} {hr} ({hd})  ·  {g} {gr} ({gd})", "📈 {h} {hr} ({hd})  ·  {g} {gr} ({gd})"),
@@ -1298,9 +1317,9 @@ class Bot:
         return code
 
     def invite_line(self, chat_id, code):
-        """One of Geralt's three Gwent invitations, picked from the game code so the
+        """One of Geralt's four Gwent invitations, picked from the game code so the
         same challenge always shows the same opener and different challenges vary."""
-        return self.tt(chat_id, "invite_line_%d" % (sum(code.encode()) % 3 + 1))
+        return self.tt(chat_id, "invite_line_%d" % (sum(code.encode()) % 4 + 1))
 
     def invite_friend(self, chat_id, user, fid):
         """Send a Witcher-flavoured challenge straight into a friend's DM. If they never started the
@@ -1415,10 +1434,15 @@ class Bot:
         lines = []
         if rep["winner"] == "H":
             lines.append(t("res_win", name=host, a=hw, b=gw))
+            lines.append(t("res_win_flavour"))
+            lines.append(t("res_lose_flavour", name=guest))
         elif rep["winner"] == "G":
             lines.append(t("res_win", name=guest, a=gw, b=hw))
+            lines.append(t("res_win_flavour"))
+            lines.append(t("res_lose_flavour", name=host))
         else:
             lines.append(t("res_draw", host=host, guest=guest))
+            lines.append(t("res_draw_flavour"))
 
         def side(who, i):
             bits = []
