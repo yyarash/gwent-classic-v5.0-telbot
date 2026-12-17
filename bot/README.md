@@ -8,7 +8,7 @@ Card names and the game's own screens stay as in the game (English or Spanish); 
 
 ## What it does
 
-**Accounts.** Everyone who talks to the bot gets an account automatically: rating (starts at 1000), record, win streaks, recent games and up to 6 saved decks. A player with no saved deck is given a **starter deck** (one of the five classic factions) the moment a challenge is accepted, so a brand-new player can play straight away and change the deck later with `/decks`.
+**Accounts.** Everyone who talks to the bot gets an account automatically: rating (starts at 1000), record, win streaks, recent games and up to 6 saved decks. When a new player starts the bot privately, it asks which of the five **starter decks** (Northern Realms, Nilfgaard, Monsters, Scoia'tael, Skellige) they want as their default deck; that deck is then inside every game link the bot sends them. A player who decides later, or who first arrives through a game link, is given a starter deck automatically the moment a challenge is accepted, so a brand-new player can play straight away and change the deck later with `/decks`.
 
 **Decks.**
 1. In the game, build a deck and press **Copy deck code** (next to *Play online*).

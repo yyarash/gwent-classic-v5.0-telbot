@@ -122,6 +122,22 @@ _TEXTS = [
     ("starter_given",
      "🃏 {name} is new here, so I gave them a starter deck ({faction}) — they can change it later with /decks.",
      "🃏 {name} تازه‌وارد است، پس یک دک آغازین ({faction}) به او دادم — بعداً با /decks می‌تواند آن را عوض کند."),
+    ("starter_pick",
+     "🃏 <b>Choose your default deck</b>\n\nEvery game link I send you carries your chosen deck. "
+     "Pick one of the five starter decks to begin with — you can build and save your own decks later with /decks.",
+     "🃏 <b>دک پیش‌فرضتان را انتخاب کنید</b>\n\nهر لینک بازی که برایتان می‌فرستم دک انتخابی شما را دارد. "
+     "برای شروع یکی از پنج دک آغازین را انتخاب کنید — بعداً با /decks می‌توانید دک‌های خودتان را بسازید و ذخیره کنید."),
+    ("starter_chosen",
+     "🃏 <b>{name}</b> is now your default deck.\n\nIt will be in every game link I send you. "
+     "Change it or save your own decks anytime with /decks — and /gwent in a group starts a challenge.",
+     "🃏 <b>{name}</b> حالا دک پیش‌فرض شماست.\n\nدر هر لینک بازی که برایتان می‌فرستم خواهد بود. "
+     "هر وقت خواستید با /decks آن را عوض کنید یا دک‌های خودتان را ذخیره کنید — و /gwent در گروه یک چالش شروع می‌کند."),
+    ("btn_starter_skip", "Decide later", "بعداً تصمیم می‌گیرم"),
+    ("starter_skipped",
+     "No problem. I'll give you a starter deck when you play your first game, and you can pick or save "
+     "your own decks anytime with /decks.",
+     "مشکلی نیست. وقتی اولین بازی‌تان را انجام دهید یک دک آغازین به شما می‌دهم و هر وقت خواستید با /decks "
+     "می‌توانید دک‌های خودتان را انتخاب یا ذخیره کنید."),
     ("link_reminder",
      "⏰ {names} — tap the button below to get your private game link. It opens a private chat with me "
      "and sends you straight to the game.",
@@ -486,7 +502,7 @@ class Store:
         self._migrate("games", {"host_deck_id": "INTEGER", "guest_deck_id": "INTEGER",
                                 "host_got_link": "INTEGER", "guest_got_link": "INTEGER", "reminded": "INTEGER"})
         self._migrate("results", {"host_delta": "INTEGER", "guest_delta": "INTEGER", "host_rating": "INTEGER", "guest_rating": "INTEGER"})
-        self._migrate("users", {"lang": "TEXT"})
+        self._migrate("users", {"lang": "TEXT", "starter_chosen": "INTEGER"})
         self.db.commit()
 
     def _migrate(self, table, columns):
@@ -1009,6 +1025,55 @@ class Bot:
             return self.handle_report(chat, user, arg)
         u = self.store.user(user["id"])
         self.send(chat, self.tt(chat, "welcome", name=esc(u["name"]), rating=u["rating"]))
+        if self.should_ask_starter(user["id"]):
+            self.ask_starter_deck(chat)
+
+    # ---- choosing a default (starter) deck
+    def should_ask_starter(self, uid):
+        """Ask once: a player who never chose a default deck and has no deck of their own yet.
+        (A player who only has the starter deck they were given automatically is still asked,
+        so the choice is theirs; a game link never waits behind this question.)"""
+        u = self.store.user(uid)
+        if not u or u["starter_chosen"]:
+            return False
+        return all(d["name"].startswith("Starter — ") for d in self.store.decks(uid))
+
+    def ask_starter_deck(self, chat_id):
+        rows = []
+        for i, code in enumerate(STARTER_DECKS):
+            deck, _ = decode_deck(code)
+            label = "🃏 " + self.faction_name(chat_id, deck["faction"]) if deck else "🃏 %d" % (i + 1)
+            rows.append([{"text": label, "callback_data": "sd:%d" % i}])
+        rows.append([{"text": self.tt(chat_id, "btn_starter_skip"), "callback_data": "sd:skip"}])
+        self.send(chat_id, self.tt(chat_id, "starter_pick"), {"inline_keyboard": rows})
+
+    def cb_starter(self, cb, user, rest):
+        chat_id, mid = cb["message"]["chat"]["id"], cb["message"]["message_id"]
+        uid = user["id"]
+        if rest == "skip":
+            self.store.run("UPDATE users SET starter_chosen=1 WHERE user_id=?", (uid,))
+            self.answer(cb["id"])
+            return self.edit(chat_id, mid, self.tt(chat_id, "starter_skipped"))
+        if not rest.isdigit() or int(rest) >= len(STARTER_DECKS):
+            return self.answer(cb["id"])
+        code = STARTER_DECKS[int(rest)]
+        deck, err = decode_deck(code)
+        problems, stats = validate_deck(self.cards, deck) if deck else ([("starter", {})], None)
+        if err or problems:
+            log.warning("starter deck %s does not validate (%s %s)", code, err, problems)
+            return self.answer(cb["id"])
+        name = "Starter — %s" % self.cards.faction(deck["faction"])
+        old = next((d for d in self.store.decks(uid) if d["name"].startswith("Starter — ")), None)
+        if old:      # replace the starter deck they were given automatically, keeping its place
+            did = old["id"]
+            self.store.run("UPDATE decks SET name=?, code=?, faction=?, leader=?, units=?, specials=?, heroes=?, strength=? WHERE id=?",
+                           (name, code, deck["faction"], deck["leader"], stats["units"], stats["specials"],
+                            stats["heroes"], stats["strength"], did))
+        else:
+            did = self.store.add_deck(uid, name, code, deck, stats)
+        self.store.run("UPDATE users SET active_deck=?, starter_chosen=1 WHERE user_id=?", (did, uid))
+        self.answer(cb["id"])
+        self.edit(chat_id, mid, self.tt(chat_id, "starter_chosen", name=esc(name)))
 
     # ---- challenge in a group
     def cmd_gwent(self, m, user, private):
@@ -1064,6 +1129,8 @@ class Bot:
             return self.cb_game_deck(cb, user, rest)
         if kind == "pv":
             return self.cb_private_play(cb, user, rest)
+        if kind == "sd":
+            return self.cb_starter(cb, user, rest)
         code = rest
         g = self.store.game(code)
         here = cb["message"]["chat"]["id"]

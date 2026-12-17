@@ -220,8 +220,8 @@ def main():
     check(bot.store.user(1) and bot.store.user(1)["rating"] == 1000 or bot.store.user(1)["rating"] != 0, "accounts are created automatically")
     n = len(fake.sent)
     fake.say(C, C["id"], "/start", group=False)
-    wait(lambda: len(fake.sent) > n, "welcome")
-    check("Welcome, <b>Cyrus</b>" in fake.sent[-1]["text"] and "rating 1000" in fake.sent[-1]["text"], "new player gets a welcome and an account")
+    wait(lambda: any("Welcome, <b>Cyrus</b>" in s["text"] for s in fake.sent[n:]), "welcome")
+    check(any("rating 1000" in s["text"] for s in fake.sent[n:]), "new player gets a welcome and an account")
     realms, (rf, rl, rc) = make_deck(bot, "realms")
     monsters, _ = make_deck(bot, "monsters", units=26)
     check(len(realms) < 200, "deck codes are short enough to paste (%d characters)" % len(realms))
@@ -487,6 +487,97 @@ def main():
     r = say_private(C, "/start g_" + codeS)
     check(bot.store.game(codeS)["state"] == "accepted" and "role=guest" in r["reply_markup"]["inline_keyboard"][0][0]["url"],
           "tapping a shared invite link accepts the challenge and delivers the game link")
+
+    # --- 14. choosing a default deck when a new player starts the bot
+    H = fake.user(11, "Hana")                    # brand new: no account, no language yet
+    n = len(fake.sent)
+    fake.say(H, H["id"], "/start", group=False)
+    wait(lambda: any("choose your language" in s["text"] for s in fake.sent[n:]), "language question first")
+    lang_msg = next(s for s in fake.sent[n:] if "choose your language" in s["text"])
+    n = len(fake.sent)
+    fake.tap(H, "lg:en", chat=H["id"], msg_id=lang_msg["message_id"])
+    wait(lambda: any("Choose your default deck" in s["text"] for s in fake.sent[n:]), "deck question after language")
+    q = next(s for s in fake.sent[n:] if "Choose your default deck" in s["text"])
+    sd = [b["callback_data"] for row in q["reply_markup"]["inline_keyboard"] for b in row]
+    check(sd == ["sd:0", "sd:1", "sd:2", "sd:3", "sd:4", "sd:skip"], "the five starter decks are offered, plus decide later")
+    labels = [b["text"] for row in q["reply_markup"]["inline_keyboard"] for b in row]
+    check(any("Monsters" in t for t in labels) and any("Skellige" in t for t in labels), "the buttons name the factions")
+    fake.tap(H, "sd:2", chat=H["id"], msg_id=q["message_id"])          # Monsters
+    wait(lambda: bot.store.decks(11), "chosen deck saved")
+    d = bot.store.decks(11)[0]
+    check(d["code"] == gwentbot.STARTER_DECKS[2] and "Monsters" in d["name"], "the chosen starter deck is saved")
+    check(bot.store.active_deck(11)["id"] == d["id"], "the chosen deck is the active one")
+    check(bot.store.user(11)["starter_chosen"] == 1, "the choice is remembered")
+    check(any("default deck" in e["text"] for e in fake.edits), "the player is told it is their default deck")
+    n = len(fake.sent)
+    fake.say(H, H["id"], "/start", group=False)
+    wait(lambda: len(fake.sent) > n, "second start answered")
+    time.sleep(0.3)
+    check(not any("Choose your default deck" in s["text"] for s in fake.sent[n:]), "a player who chose is not asked again")
+    # the chosen deck travels in their game link
+    mH, codeH = new_challenge(fake, A)
+    fake.tap(H, "acc:" + codeH, msg_id=mH["message_id"])
+    wait(lambda: bot.store.game(codeH)["state"] == "accepted", "Hana accepts")
+    r = say_private(H, "/start g_" + codeH)
+    check("&d=" + gwentbot.STARTER_DECKS[2] in r["reply_markup"]["inline_keyboard"][0][0]["url"],
+          "the game link carries the deck they chose")
+
+    # in Persian, with Persian faction names
+    I = fake.user(12, "Iraj")
+    bot.store.remember_name(12, "Iraj")
+    bot.store.set_lang_user(12, "fa")
+    n = len(fake.sent)
+    fake.say(I, I["id"], "/start", group=False)
+    wait(lambda: any("دک پیش‌فرض" in s["text"] for s in fake.sent[n:]), "deck question in Persian")
+    q = next(s for s in fake.sent[n:] if "دک پیش‌فرض" in s["text"])
+    check(any("اسکلیگه" in b["text"] for row in q["reply_markup"]["inline_keyboard"] for b in row),
+          "the faction buttons are in Persian")
+    fake.tap(I, "sd:4", chat=I["id"], msg_id=q["message_id"])          # Skellige
+    wait(lambda: bot.store.decks(12), "Persian choice saved")
+    check(bot.store.decks(12)[0]["code"] == gwentbot.STARTER_DECKS[4], "the Persian player's choice is saved")
+
+    # decide later: asked once, no deck saved, still given one on the first game
+    J = fake.user(13, "Javad")
+    bot.store.remember_name(13, "Javad")
+    bot.store.set_lang_user(13, "en")
+    n = len(fake.sent)
+    fake.say(J, J["id"], "/start", group=False)
+    wait(lambda: any("Choose your default deck" in s["text"] for s in fake.sent[n:]), "deck question for the skipper")
+    q = next(s for s in fake.sent[n:] if "Choose your default deck" in s["text"])
+    fake.tap(J, "sd:skip", chat=J["id"], msg_id=q["message_id"])
+    wait(lambda: bot.store.user(13)["starter_chosen"] == 1, "skip is remembered")
+    check(not bot.store.decks(13), "skipping saves no deck")
+    n = len(fake.sent)
+    fake.say(J, J["id"], "/start", group=False)
+    wait(lambda: len(fake.sent) > n, "skipper's second start answered")
+    time.sleep(0.3)
+    check(not any("Choose your default deck" in s["text"] for s in fake.sent[n:]), "a player who skipped is not asked again")
+
+    # a player with a deck of their own is never asked
+    K = fake.user(14, "Kian")
+    bot.store.remember_name(14, "Kian")
+    bot.store.set_lang_user(14, "en")
+    r = say_private(K, realms)
+    check("saved" in r["text"].lower() or bot.store.decks(14), "own deck saved by pasting its code")
+    n = len(fake.sent)
+    fake.say(K, K["id"], "/start", group=False)
+    wait(lambda: len(fake.sent) > n, "own-deck player's start answered")
+    time.sleep(0.3)
+    check(not any("Choose your default deck" in s["text"] for s in fake.sent[n:]), "a player with their own deck is not asked")
+
+    # a player who only has the automatically given starter deck is asked, and choosing replaces it
+    L = fake.user(15, "Laleh")
+    bot.store.remember_name(15, "Laleh")
+    bot.store.set_lang_user(15, "en")
+    bot.ensure_starter_deck(15)
+    check(len(bot.store.decks(15)) == 1, "auto starter deck given")
+    n = len(fake.sent)
+    fake.say(L, L["id"], "/start", group=False)
+    wait(lambda: any("Choose your default deck" in s["text"] for s in fake.sent[n:]), "auto-deck player is asked")
+    q = next(s for s in fake.sent[n:] if "Choose your default deck" in s["text"])
+    fake.tap(L, "sd:1", chat=L["id"], msg_id=q["message_id"])          # Nilfgaard
+    wait(lambda: bot.store.decks(15) and bot.store.decks(15)[0]["code"] == gwentbot.STARTER_DECKS[1], "choice replaces auto deck")
+    check(len(bot.store.decks(15)) == 1, "choosing replaces the auto starter deck instead of adding another")
 
     print("\nALL %d CHECKS PASSED" % ok_count)
     fake.stop()
