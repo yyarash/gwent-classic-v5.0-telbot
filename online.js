@@ -595,12 +595,21 @@
     }
     // a link from the bot can carry the player's chosen deck (?d=GWD1....): load it into the deck builder
     const pDeck = qs.get("d");
+    // ?ai=1 (and no online game) is a solo game against the computer: start it by itself once the deck is in
+    const wantAI = qs.get("ai") === "1" && !qs.get("game");
+    const startAI = () => setTimeout(() => {
+        const b = document.getElementById("start-game");
+        if (b) { NET.toast(L2("Playing against the computer.", "بازی با کامپیوتر."), 4000); b.click(); }
+    }, 700);
     if (pDeck) {
         const loadIt = () => setTimeout(() => {
             if (NET.loadDeckCode(pDeck)) NET.toast(L2("Your deck from Telegram is loaded.", "دک شما از تلگرام بارگذاری شد."), 6000);
             else NET.toast(L2("The deck in this link could not be loaded; pick a deck in the deck builder.", "دک این لینک بارگذاری نشد؛ از سازندهٔ دک یکی انتخاب کنید."), 8000);
+            if (wantAI) startAI();
         }, 900);
         if (document.readyState === "complete") loadIt(); else window.addEventListener("load", loadIt);
+    } else if (wantAI) {
+        if (document.readyState === "complete") startAI(); else window.addEventListener("load", startAI);
     }
 
     // --- connection ---

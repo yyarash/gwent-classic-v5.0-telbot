@@ -52,7 +52,8 @@ _TEXTS = [
      "فقط مدیران گروه می‌توانند زبان گروه را تغییر دهند."),
     ("help",
      "<b>Gwent in your browser</b>\n"
-     "/gwent - challenge the group (or reply to someone's message with /gwent to challenge them)\n"
+     "/gwent - challenge the group (or reply to someone's message with /gwent to challenge them); "
+     "in a private chat, play with the computer or invite a friend\n"
      "/me - your account: rating, record, history (reply to someone to see theirs)\n"
      "/top - rating leaderboard of this group\n"
      "/cancel - cancel your open challenge\n"
@@ -66,7 +67,8 @@ _TEXTS = [
      "After a challenge is accepted, your chosen deck is in your private game link. "
      "When the match ends, press <i>Report result to Telegram</i> on the game page.",
      "<b>گوئنت در مرورگر</b>\n"
-     "/gwent - گروه را به یک بازی دعوت کنید (یا روی پیام یک نفر ریپلای کنید و /gwent بزنید تا فقط او را به چالش بکشید)\n"
+     "/gwent - گروه را به یک بازی دعوت کنید (یا روی پیام یک نفر ریپلای کنید و /gwent بزنید تا فقط او را به چالش بکشید)؛ "
+     "در چت خصوصی، با کامپیوتر بازی کنید یا یک دوست را دعوت کنید\n"
      "/me - حساب شما: امتیاز، سابقه و تاریخچه (روی پیام کسی ریپلای کنید تا حساب او را ببینید)\n"
      "/top - جدول امتیازات این گروه\n"
      "/cancel - لغو چالش باز شما\n"
@@ -125,6 +127,48 @@ _TEXTS = [
      "and sends you straight to the game.",
      "⏰ {names} — دکمهٔ زیر را بزنید تا لینک خصوصی بازی‌تان را بگیرید. یک چت خصوصی با من باز می‌شود "
      "و مستقیم به بازی می‌روید."),
+    # ---- private /gwent: computer or a friend
+    ("pv_title",
+     "⚔️ <b>Gwent — who do you want to play?</b>\n\n"
+     "🤖 <b>Play with the computer</b> — a quick game against the AI, just for practice (no rating).\n"
+     "⚔️ <b>Play with a friend</b> — I'll send them an invite in a private message.",
+     "⚔️ <b>گوئنت — با چه کسی می‌خواهید بازی کنید؟</b>\n\n"
+     "🤖 <b>بازی با کامپیوتر</b> — یک بازی سریع با هوش مصنوعی، فقط برای تمرین (بدون امتیاز).\n"
+     "⚔️ <b>بازی با یک دوست</b> — در یک پیام خصوصی برای او دعوت می‌فرستم."),
+    ("btn_ai", "🤖 Play with the computer", "🤖 بازی با کامپیوتر"),
+    ("btn_friend", "⚔️ Play with a friend", "⚔️ بازی با یک دوست"),
+    ("ai_text",
+     "🤖 <b>Your game against the computer</b>\n\n🃏 Your deck: <b>{name}</b>\n{stats}\n\n"
+     "Press <b>Open the game</b> and the match starts straight away. It's just practice: no rating, "
+     "no result to report — the computer plays a random deck.",
+     "🤖 <b>بازی شما با کامپیوتر</b>\n\n🃏 دک شما: <b>{name}</b>\n{stats}\n\n"
+     "دکمهٔ <b>باز کردن بازی</b> را بزنید و بازی بلافاصله شروع می‌شود. این فقط تمرین است: بدون امتیاز و "
+     "بدون گزارش نتیجه — کامپیوتر با یک دک تصادفی بازی می‌کند."),
+    ("btn_open_game", "▶ Open the game", "▶ باز کردن بازی"),
+    ("friend_pick",
+     "⚔️ <b>Who do you want to challenge?</b>\n\nPick someone you've played with, or send me their @username.",
+     "⚔️ <b>چه کسی را می‌خواهید به چالش بکشید؟</b>\n\nیکی از کسانی را که با او بازی کرده‌اید انتخاب کنید، یا نام کاربری‌اش (@username) را برایم بفرستید."),
+    ("invite_text",
+     "🃏 <b>Up for a few rounds of Gwent?</b>\n\n{host} challenges you to a game of Gwent. The cards are shuffled, "
+     "the coin is in the air, and the tavern table is waiting.\n\n"
+     "Tap <b>Accept</b> below — if you've never played, I'll give you a starter deck and your game link right away.",
+     "🃏 <b>چند دست گوئنت بازی می‌کنی؟</b>\n\n{host} شما را به یک بازی گوئنت دعوت کرده است. کارت‌ها بر زده شده‌اند، "
+     "سکه در هواست و میز میخانه منتظر است.\n\n"
+     "دکمهٔ <b>قبول</b> را بزنید — اگر تا حالا بازی نکرده‌اید، یک دک آغازین و لینک بازی‌تان را بلافاصله می‌دهم."),
+    ("invite_sent", "✅ Invite sent to {friend}. I'll let you know when they accept.", "✅ دعوت برای {friend} فرستاده شد. وقتی قبول کرد خبرتان می‌کنم."),
+    ("invite_cant_dm",
+     "I can't message {friend} yet — they haven't started a chat with me. Send them this link instead:\n{url}\n\n"
+     "Once they tap it, your challenge is waiting for them.",
+     "هنوز نمی‌توانم به {friend} پیام بدهم — او هنوز با من چت نکرده است. این لینک را برایش بفرستید:\n{url}\n\n"
+     "به محض اینکه روی آن بزند، چالش شما منتظرش است."),
+    ("invite_share",
+     "I don't know @{username} yet. Send them this link:\n{url}\n\n"
+     "Once they tap it, they'll accept your challenge and get their game link.",
+     "هنوز @{username} را نمی‌شناسم. این لینک را برایش بفرستید:\n{url}\n\n"
+     "به محض اینکه روی آن بزند، چالش شما را قبول می‌کند و لینک بازی‌اش را می‌گیرد."),
+    ("accepted_dm",
+     "⚔️ {guest} accepted your challenge!\n\nTap the button to get your private game link, then open it on the device you will play on. The host opens first.",
+     "⚔️ {guest} چالش شما را قبول کرد!\n\nدکمه را بزنید تا لینک خصوصی بازی‌تان را بگیرید و آن را روی دستگاهی که با آن بازی می‌کنید باز کنید. میزبان اول باز می‌کند."),
     ("game_unknown", "I don't know that game. It may have expired.", "این بازی را نمی‌شناسم. شاید منقضی شده باشد."),
     ("not_your_game", "This game belongs to other players.", "این بازی متعلق به بازیکنان دیگری است."),
     ("still_waiting", "Still waiting for someone to accept the challenge in the group.", "هنوز منتظر هستیم کسی چالش را در گروه قبول کند."),
@@ -717,6 +761,7 @@ class Bot:
         self.cards = Cards(os.path.join(BASE, "cards_index.json"))
         self.username = cfg.get("username") or ""
         self.pending = {}          # what a person asked before choosing a language: key (user or group id) -> update
+        self.pending_invite = {}   # user id -> True while the friend picker waits for a @username
 
     # ---- languages
     def L(self, chat_id):
@@ -922,6 +967,8 @@ class Bot:
             if private:
                 return self.save_deck(chat_id, user, text)
             return self.send(chat_id, self.tt(chat_id, "code_private", url="https://t.me/%s" % self.username))
+        if private and self.pending_invite.pop(user["id"], False) and re.fullmatch(r"@?[A-Za-z0-9_]{5,32}", text.strip()):
+            return self.invite_by_username(chat_id, user, text.strip().lstrip("@"))
         if not text.startswith("/"):
             return
         cmd, arg = command_of(text, self.username)
@@ -953,6 +1000,10 @@ class Bot:
         if m["chat"]["type"] != "private":
             return
         if arg.startswith("g_"):
+            g = self.store.game(arg[2:].upper())
+            if g and g["state"] == "open" and user["id"] != g["host_id"]:
+                # a forwarded invite link: tapping it accepts the challenge, then the link is delivered
+                self.accept_game(g, user)
             return self.deliver_link(chat, user, arg[2:].upper())
         if arg.startswith("r_"):
             return self.handle_report(chat, user, arg)
@@ -963,7 +1014,9 @@ class Bot:
     def cmd_gwent(self, m, user, private):
         chat_id = m["chat"]["id"]
         if private:
-            return self.send(chat_id, self.tt(chat_id, "group_only"))
+            markup = {"inline_keyboard": [[{"text": self.tt(chat_id, "btn_ai"), "callback_data": "pv:ai"}],
+                                          [{"text": self.tt(chat_id, "btn_friend"), "callback_data": "pv:friend"}]]}
+            return self.send(chat_id, self.tt(chat_id, "pv_title"), markup)
         target = None
         rt = m.get("reply_to_message")
         if rt and rt.get("from") and not rt["from"].get("is_bot") and rt["from"]["id"] != user["id"]:
@@ -1009,6 +1062,8 @@ class Bot:
             return self.cb_deck(cb, user, kind, rest)
         if kind == "gd":
             return self.cb_game_deck(cb, user, rest)
+        if kind == "pv":
+            return self.cb_private_play(cb, user, rest)
         code = rest
         g = self.store.game(code)
         here = cb["message"]["chat"]["id"]
@@ -1029,14 +1084,16 @@ class Bot:
             return self.cb_dispute(cb, user, g)
         self.answer(cb["id"])
 
-    def cb_accept(self, cb, user, g):
+    def accept_game(self, g, user):
+        """Accept a challenge (from the Accept button or by tapping a forwarded invite link).
+        Returns (True, given_lines) or (False, error_key)."""
         here = g["chat_id"]
         if g["state"] != "open":
-            return self.answer(cb["id"], self.tt(here, "not_open"), True)
+            return False, "not_open"
         if user["id"] == g["host_id"]:
-            return self.answer(cb["id"], self.tt(here, "own_challenge"), True)
+            return False, "own_challenge"
         if g["target_id"] and user["id"] != g["target_id"]:
-            return self.answer(cb["id"], self.tt(here, "someone_else"), True)
+            return False, "someone_else"
         name = user_name(user)
         self.store.run("UPDATE games SET guest_id=?, guest_name=?, state='accepted', updated=? WHERE code=?",
                        (user["id"], name, time.time(), g["code"]))
@@ -1048,13 +1105,99 @@ class Bot:
             if was_given and deck:
                 given.append(self.tt(here, "starter_given", name=mention(uid, uname),
                                      faction=esc(self.faction_name(here, deck["faction"]))))
-        text = self.tt(here, "accepted_text", host=mention(g["host_id"], g["host_name"]), guest=mention(user["id"], name))
-        if given:
-            text += "\n\n" + "\n".join(given)
+        # a challenge sent straight to a friend's DM: the host is in their own chat, so tell them
+        if here > 0 and here != g["host_id"]:
+            markup = {"inline_keyboard": [[{"text": self.tt(g["host_id"], "btn_get_link"),
+                                            "url": "https://t.me/%s?start=g_%s" % (self.username, g["code"])}]]}
+            self.send(g["host_id"], self.tt(g["host_id"], "accepted_dm", guest=mention(user["id"], name)), markup)
+        return True, given
+
+    def cb_accept(self, cb, user, g):
+        here = g["chat_id"]
+        ok, result = self.accept_game(g, user)
+        if not ok:
+            return self.answer(cb["id"], self.tt(here, result), True)
+        text = self.tt(here, "accepted_text", host=mention(g["host_id"], g["host_name"]), guest=mention(user["id"], user_name(user)))
+        if result:
+            text += "\n\n" + "\n".join(result)
         markup = {"inline_keyboard": [[{"text": self.tt(here, "btn_get_link"), "url": "https://t.me/%s?start=g_%s" % (self.username, g["code"])}],
                                       [{"text": self.tt(here, "btn_cancel_game"), "callback_data": "can:" + g["code"]}]]}
         self.answer(cb["id"], self.tt(here, "accepted_ans"))   # answer first: the button stops spinning at once
-        self.edit(g["chat_id"], g["msg_id"], text, markup)
+        if g["msg_id"]:
+            self.edit(g["chat_id"], g["msg_id"], text, markup)
+
+    # ---- private /gwent: computer or a friend
+    def cb_private_play(self, cb, user, rest):
+        chat_id = cb["message"]["chat"]["id"]
+        if rest == "ai":
+            deck, _ = self.ensure_starter_deck(user["id"])
+            if not deck:
+                return self.answer(cb["id"], self.tt(chat_id, "no_deck_line"), True)
+            url = ("%s?ai=1&d=%s&lang=%s&bot=%s" % (self.cfg["pages_url"], deck["code"], self.L(chat_id), self.username))
+            markup = {"inline_keyboard": [[{"text": self.tt(chat_id, "btn_open_game"), "url": url}]]}
+            self.answer(cb["id"])
+            return self.send(chat_id, self.tt(chat_id, "ai_text", name=esc(deck["name"]),
+                                              stats=esc(self.deck_stats_line(deck, chat_id))), markup)
+        if rest == "friend":
+            rows = self.store.q(
+                "SELECT DISTINCT CASE WHEN host_id=? THEN guest_id ELSE host_id END AS other FROM games "
+                "WHERE (host_id=? OR guest_id=?) AND guest_id IS NOT NULL AND state IN ('accepted','confirmed') "
+                "ORDER BY created DESC LIMIT 5", (user["id"], user["id"], user["id"]))
+            kb = [[{"text": self.store.name(r["other"]), "callback_data": "pv:fo:%d" % r["other"]}] for r in rows if r["other"]]
+            markup = {"inline_keyboard": kb} if kb else None
+            self.pending_invite[user["id"]] = True
+            self.answer(cb["id"])
+            return self.send(chat_id, self.tt(chat_id, "friend_pick"), markup)
+        if rest.startswith("fo:"):
+            try:
+                fid = int(rest[3:])
+            except ValueError:
+                return self.answer(cb["id"], self.tt(chat_id, "game_gone"), True)
+            return self.invite_friend(chat_id, user, fid)
+        self.answer(cb["id"])
+
+    def new_dm_game(self, host, guest_id, guest_name):
+        """An open targeted challenge whose invite lives in the guest's DM (chat_id = guest's chat)."""
+        for g in self.store.q("SELECT * FROM games WHERE host_id=? AND state='open'", (host["id"],)):
+            self.close_game(g, "cancelled", None)
+        code = self.new_code()
+        now = time.time()
+        self.store.run("INSERT INTO games (code, chat_id, host_id, host_name, target_id, state, created, updated) "
+                       "VALUES (?,?,?,?,?,?,?,?)",
+                       (code, guest_id, host["id"], user_name(host), guest_id, "open", now, now))
+        return code
+
+    def invite_friend(self, chat_id, user, fid):
+        """Send a Witcher-flavoured challenge straight into a friend's DM. If they never started the
+        bot, Telegram refuses the DM: fall back to a shareable invite link."""
+        code = self.new_dm_game(user, fid, self.store.name(fid))
+        text = self.tt(fid, "invite_text", host=mention(user["id"], user_name(user)))
+        markup = {"inline_keyboard": [[{"text": self.tt(fid, "btn_accept"), "callback_data": "acc:" + code},
+                                       {"text": self.tt(fid, "btn_cancel"), "callback_data": "can:" + code}]]}
+        try:
+            sent = self.send(fid, text, markup)
+        except TgError:
+            sent = None
+        if sent:
+            self.store.run("UPDATE games SET msg_id=? WHERE code=?", (sent["message_id"], code))
+            return self.send(chat_id, self.tt(chat_id, "invite_sent", friend=mention(fid, self.store.name(fid))))
+        url = "https://t.me/%s?start=g_%s" % (self.username, code)
+        return self.send(chat_id, self.tt(chat_id, "invite_cant_dm", friend=mention(fid, self.store.name(fid)), url=url))
+
+    def invite_by_username(self, chat_id, user, username):
+        """A @username from the friend picker: if the bot has seen them, DM the invite;
+        otherwise hand over a shareable link (tapping it accepts the challenge)."""
+        row = self.store.one("SELECT * FROM users WHERE username IS NOT NULL AND LOWER(username)=?", (username.lower(),))
+        if row:
+            return self.invite_friend(chat_id, user, row["user_id"])
+        for g in self.store.q("SELECT * FROM games WHERE host_id=? AND state='open'", (user["id"],)):
+            self.close_game(g, "cancelled", None)
+        code = self.new_code()
+        now = time.time()
+        self.store.run("INSERT INTO games (code, chat_id, host_id, host_name, state, created, updated) "
+                       "VALUES (?,?,?,?,?,?,?)", (code, chat_id, user["id"], user_name(user), "open", now, now))
+        url = "https://t.me/%s?start=g_%s" % (self.username, code)
+        return self.send(chat_id, self.tt(chat_id, "invite_share", username=username, url=url))
 
     def ensure_starter_deck(self, uid):
         """(deck, given): a player with no saved deck is given a starter deck (saved as an ordinary
@@ -1560,7 +1703,8 @@ class Bot:
         for g in self.store.q("SELECT * FROM games WHERE state='open' AND created<?", (now - self.cfg["challenge_minutes"] * 60,)):
             self.close_game(g, "expired", self.tt(g["chat_id"], "expired"))
         # an accepted game where a player still has not fetched their private link: remind them once, in the group
-        for g in self.store.q("SELECT * FROM games WHERE state='accepted' AND updated<? AND COALESCE(reminded, 0)=0",
+        # (DM challenges have no group to remind in; the host was already told on accept)
+        for g in self.store.q("SELECT * FROM games WHERE state='accepted' AND chat_id<0 AND updated<? AND COALESCE(reminded, 0)=0",
                               (now - self.cfg.get("reminder_minutes", 5) * 60,)):
             waiting = [(uid, nm) for uid, nm, got in
                        ((g["host_id"], g["host_name"], g["host_got_link"]), (g["guest_id"], g["guest_name"], g["guest_got_link"]))
