@@ -145,6 +145,18 @@ Reason / notes:
 - Tested: 78 bot checks; a Persian page check (lobby, buttons, deck-code message, right-to-left, language remembered, English unchanged); two full end-to-end rehearsals with two browsers and a complete match (one earlier rehearsal stalled because my test driver could not resolve one card preview; no desync, not reproduced in two reruns). Not tested: real Telegram, real PeerJS, a real phone.
 - Double-check on the next build: send any command to the bot from a new account and answer the language question; then start a challenge in a group and check the Persian message and buttons look right.
 
+## 2026-12-17T22:10:00+03:30
+Baseline: the save-once-or-stream build above (PR #3)
+
+Summary: the "Pictures & sounds" question now actually pops up on the start screen, before the player can hit Play.
+
+Changed files:
+- offline.js: the window used to be scheduled on the page's load event from inside the load handler itself — by then the event had already fired, so on a real first visit it never opened (a fresh-browser check confirmed: splash screen only, no dialog, no small button visible). It now opens 0.5s after load, directly. The choice is also mandatory on a first visit (and when a save is broken): the Close button is hidden until the player picks "Save once" or "Stream", so the images are decided before they play; once chosen and saved, or once Stream is picked, the window closes by itself. Opening it later from the small button still allows closing without choosing.
+- tests/test_offline.js: the first-visit check no longer fires the load event by hand (that was what hid the bug); it waits for the window to open by itself, checks the Close button is hidden and cannot dismiss it, and checks the window closes once the save finishes.
+
+Reason / notes:
+- Tested: node --check on offline.js, storage.js, sw.js; tests/test_storage.js and tests/test_offline.js pass. Not tested in a real browser yet: the folder picker, the service worker reading a picked folder, and the one-tap permission renewal.
+
 ## 2026-12-17T21:24:00+03:30
 Baseline: the private /gwent entry (play with the computer or a friend, PR #2)
 

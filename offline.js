@@ -219,6 +219,7 @@
     var progress = function (f) { $("#off-fill").style.width = Math.round(f * 100) + "%"; };
     var pickedPlace = null;   // the directory handle the player chose (its "Gwent" folder is made inside it)
     var needsPermission = false;  // the saved folder exists but the browser needs one tap to allow reading it again
+    var mandatory = false;    // the choice has to be made before playing: the window cannot be closed yet
 
     function refresh() {
         return loadManifest().then(function () {
@@ -236,7 +237,11 @@
             });
         });
     }
-    function openDialog() {
+    function openDialog(mustChoose) {
+        // mustChoose: the player has not decided yet (first visit, or their save is broken) —
+        // the window stays until they pick Save once or Stream, so the choice is made before they play
+        mandatory = !!mustChoose;
+        $("#off-close").style.display = mandatory ? "none" : "";
         setChoice("off-mode", (conf && conf.mode === "stream") ? "stream" : "save");
         setChoice("off-q", (conf && conf.quality) || "med");
         $("#off-pick").textContent = canPickFolder ? "Choose folder…" : "Save on this device";
@@ -248,6 +253,7 @@
         refresh();
     }
     function closeDialog() {
+        if (mandatory) return;   // no way out without choosing, on a first visit
         // "decide later": stream for now, and ask again next visit (nothing is stored as a choice)
         box.style.display = "none";
     }
@@ -377,7 +383,7 @@
             conf = { mode: "stream", backend: null, quality: q, done: false };
             return saveConf().then(tellWorker).then(function () {
                 say("Streaming: nothing is saved on this device.");
-                updateButton(); closeDialog();
+                updateButton(); mandatory = false; closeDialog();
             });
         }
         var backend = canPickFolder ? "folder" : "opfs";
@@ -396,7 +402,11 @@
         saveConf().then(tellWorker).then(function () {
             return downloadAll(backend, q).then(function (ok) {
                 conf.done = ok;
-                return saveConf().then(tellWorker).then(function () { updateButton(); return ok; });
+                return saveConf().then(tellWorker).then(function () {
+                    updateButton();
+                    if (ok) { mandatory = false; closeDialog(); }   // chosen and saved: on to the game
+                    return ok;
+                });
             });
         });
     }
@@ -405,7 +415,7 @@
     var btn = document.createElement("button");
     btn.id = "off-open";
     btn.style.cssText = "position:absolute;left:1%;bottom:1.2%;z-index:5;background:rgba(28,23,16,.85);color:#e8c26a;border:1px solid #8a6a22;border-radius:8px;padding:5px 10px;font:600 12px sans-serif;cursor:pointer";
-    btn.onclick = openDialog;
+    btn.onclick = function () { openDialog(false); };
     function updateButton() {
         btn.textContent = "⬇ Pictures & sounds" +
             (needsPermission ? " · tap to allow folder access" :
@@ -424,7 +434,7 @@
             if (!conf && old) { conf = GS.migrateLegacy(old); return saveConf().then(function () { return conf; }); }
             return conf;
         }).then(function () {
-            if (!conf) { window.addEventListener("load", function () { setTimeout(openDialog, 2500); }); return; }
+            if (!conf) { setTimeout(function () { openDialog(true); }, 500); return; }
             if (conf.mode !== "saved") { updateButton(); return; }
             // saved: check the real files (after loading the manifest, which
             // the check compares against) — but a picked folder may first need
@@ -433,11 +443,11 @@
             loadManifest().then(function () {
                 if (conf.backend === "folder") {
                     idbGet("dir").then(function (h) {
-                        if (!h) { openDialog(); return; }
+                        if (!h) { openDialog(true); return; }
                         var p = h.queryPermission ? h.queryPermission({ mode: "readwrite" }) : Promise.resolve("granted");
                         Promise.resolve(p).then(function (st) {
                             if (st === "granted") {
-                                verifySaved().then(function (ok) { updateButton(); if (!ok) openDialog(); });
+                                verifySaved().then(function (ok) { updateButton(); if (!ok) openDialog(true); });
                             } else {
                                 needsPermission = true; updateButton();
                             }
@@ -447,7 +457,7 @@
                 }
                 verifySaved().then(function (ok) {
                     updateButton();
-                    if (!ok) openDialog();
+                    if (!ok) openDialog(true);
                 });
             });
         });
@@ -460,7 +470,7 @@
                     if (st !== "granted") return;
                     needsPermission = false;
                     loadManifest().then(function () {
-                        verifySaved().then(function (ok) { updateButton(); if (!ok) openDialog(); });
+                        verifySaved().then(function (ok) { updateButton(); if (!ok) openDialog(true); });
                     });
                 });
             });

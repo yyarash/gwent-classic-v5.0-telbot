@@ -171,12 +171,13 @@ async function main() {
     // --- 1. first visit: the window opens by itself ---
     let shared = { fsMap: new Map(), idbStore: new Map(), localStorage: new Map() };
     let ctx = makeContext(shared);
-    await sleep(500);   // let init() finish reading the (empty) config
-    ctx._loadListeners.forEach(f => f());
-    await sleep(3100);
+    await sleep(1200);   // init() opens the window by itself, shortly after load — no second load event
     let box = findBox(ctx);
     assert(box, "dialog element exists");
     assert.strictEqual(box.style.display, "flex", "first visit opens the choice window");
+    assert.strictEqual(box.querySelector("#off-close").style.display, "none", "the first choice cannot be closed without choosing");
+    box.querySelector("#off-close").click();
+    assert.strictEqual(box.style.display, "flex", "closing is refused until a choice is made");
 
     // --- 2. choose Save once (on-device storage here: no folder picker in this stub) ---
     const setChoice = (name, value) => {
@@ -195,6 +196,7 @@ async function main() {
         done = shared.idbStore.get("config") && shared.idbStore.get("config").done === true;
     }
     assert(done, "download finishes and is marked done");
+    await sleep(300);   // the window closes one step after the save is recorded
     const cfg = shared.idbStore.get("config");
     assert.strictEqual(cfg.mode, "saved");
     assert.strictEqual(cfg.backend, "opfs", "no folder picker here, so on-device storage is used");
@@ -204,12 +206,11 @@ async function main() {
     assert.strictEqual(marker.quality, "med");
     const savedFiles = [...shared.fsMap.keys()].filter(k => k.startsWith("file:Gwent/") && !k.endsWith(MARKER)).length;
     assert.strictEqual(savedFiles, 1992, "every file was written to the Gwent folder");
+    assert.strictEqual(box.style.display, "none", "once saved, the window closes by itself so the game can start");
 
     // --- 3. second visit: the save is verified, the window stays shut ---
     const ctx2 = makeContext(shared);
-    await sleep(500);
-    ctx2._loadListeners.forEach(f => f());
-    await sleep(3100);
+    await sleep(1200);
     const box2 = findBox(ctx2);
     // (the stub does not parse cssText, so an untouched window reads as undefined, not "none")
     assert.notStrictEqual(box2.style.display, "flex", "a verified save does not ask again");
@@ -217,9 +218,7 @@ async function main() {
     // --- 4. stream choice: nothing is saved, nothing is asked again ---
     shared = { fsMap: new Map(), idbStore: new Map(), localStorage: new Map() };
     ctx = makeContext(shared);
-    await sleep(500);
-    ctx._loadListeners.forEach(f => f());
-    await sleep(3100);
+    await sleep(1200);
     box = findBox(ctx);
     setChoice("off-mode", "stream");
     box.querySelector("#off-go").click();
