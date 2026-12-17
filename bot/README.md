@@ -30,7 +30,7 @@ Card names and the game's own screens stay as in the game (English or Spanish); 
 | `/me` (or `/stats`) | anywhere | account: rating, record, streak, favourite faction, recent games (reply to someone to see theirs) |
 | `/top` | group | rating leaderboard of the group |
 | `/cancel` | anywhere | cancel your open challenge |
-| `/language` | anywhere | change your language (private) or the group's language (group, admins) |
+| `/language` or `/lang` | anywhere | change your language (private) or the group's language (group, admins); `/lang en` or `/lang fa` switches at once |
 | `/decks` | private | your saved decks, choose / view / delete |
 | `/deck [n]` | private | the cards in a deck (default: the active one) |
 | `/use n`, `/rename n name`, `/delete n` | private | manage decks by number |
