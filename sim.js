@@ -863,11 +863,20 @@ class Player {
         this.handsize = 10;
         this.winning = false;
         this.factionAbilityUses = 0;
+        this.cyrusHemmelfartUsed = false;
         this.effects = {
             "witchers": {},
             "whorshippers": 0,
             "inspire": 0
         };
+        // the same fields the game's own Player has (gwent.js), which the shared abilities.js reads
+        this.capabilities = {
+            "drawOPdeck": 0,
+            "endTurnRetake": 0,
+            "cardEdit": 0
+        };
+        this.forcedActions = [];
+        this.endturn_action = null;
 
         // Handling Faction abilities: active or passive
         let factionAbility = factions[this.deck.faction];

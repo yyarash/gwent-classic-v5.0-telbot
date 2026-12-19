@@ -29,6 +29,7 @@
 
     var KEY_OLD = "gwent-pics";                 // the old localStorage flag, read once for migration
     var MARKER = ".gwent-complete.json";
+    var IMG_RE = /\.(png|jpe?g)$/i;              // the original pictures (the High set)
     var NAME = { high: "High", med: "Medium", low: "Low" };
     var canPickFolder = typeof window.showDirectoryPicker === "function";
     var conf = null, manifest = null, dirHandle = null, running = false, cancelled = false;
@@ -188,35 +189,60 @@
     // ---- the window ----
     var box = document.createElement("div");
     box.id = "off-dlg";
-    box.style.cssText = "display:none;position:fixed;inset:0;z-index:99991;background:rgba(0,0,0,.82);align-items:center;justify-content:center;font-family:sans-serif;color:#e8c26a";
+    box.className = "off-root";                  // the look lives in offline.css
+    box.style.cssText = "display:none";
+    var ICON_CHEST = '<svg class="off-ico" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 15a12 9 0 0 1 24 0v11H4z"/><path d="M4 17.5h24"/><rect x="13" y="15.5" width="6" height="7" rx="1.2"/><path d="M16 18.6v1.8"/></svg>';
+    var ICON_WIND = '<svg class="off-ico" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 11h16.5a3.5 3.5 0 1 0-3.5-3.5"/><path d="M3 17h23a3.5 3.5 0 1 1-3.5 3.5"/><path d="M3 23h11.5a3 3 0 1 1-3 3"/></svg>';
+    var BANNERS = '<div class="off-banners" aria-hidden="true">' +
+        '<img src="banners/skellige.webp" alt="" width="72" height="120" draggable="false">' +
+        '<img src="banners/nilfgaard.webp" alt="" width="72" height="120" draggable="false">' +
+        '<img src="banners/realms.webp" alt="" width="72" height="120" draggable="false">' +
+        '<img src="banners/scoiatael.webp" alt="" width="72" height="120" draggable="false">' +
+        '<img src="banners/monsters.webp" alt="" width="72" height="120" draggable="false">' +
+        '</div>';
     box.innerHTML =
-        '<div style="background:#1c1710;border:2px solid #8a6a22;border-radius:12px;padding:20px 24px;width:480px;max-width:94vw;font-size:14px">' +
-        '<h2 style="margin:0 0 6px;font-size:20px;text-align:center">Pictures &amp; sounds</h2>' +
-        '<div style="color:#cdbb8a;margin-bottom:10px;text-align:center">Pictures and sounds are big. Save them once, or fetch them as you play.</div>' +
-        '<label style="display:block;margin:8px 0"><input type="radio" name="off-mode" value="save"> <b>Save once on this device</b> — download everything now into a folder called <b>Gwent</b>. Later visits load from there, no downloading again.</label>' +
-        '<label style="display:block;margin:8px 0"><input type="radio" name="off-mode" value="stream"> <b>Stream as you play</b> — fetch pictures and sounds as needed, and keep nothing. Uses data every time.</label>' +
-        '<div id="off-save" style="margin:6px 0 2px 24px">' +
-        '<div style="font-weight:700;margin:6px 0 2px">Picture quality</div>' +
-        '<label style="display:block;margin:3px 0"><input type="radio" name="off-q" value="high"> <b>High</b> – sharpest <span class="off-sz" data-q="high"></span></label>' +
-        '<label style="display:block;margin:3px 0"><input type="radio" name="off-q" value="med"> <b>Medium</b> – recommended <span class="off-sz" data-q="med"></span></label>' +
-        '<label style="display:block;margin:3px 0"><input type="radio" name="off-q" value="low"> <b>Low</b> – smallest, blurrier <span class="off-sz" data-q="low"></span></label>' +
-        '<div style="margin:8px 0"><button id="off-pick"></button> <span id="off-where" style="color:#cdbb8a"></span></div>' +
+        '<div class="off-panel" role="dialog" aria-modal="true" aria-labelledby="off-title">' +
+        '<i class="off-corner tl"></i><i class="off-corner tr"></i><i class="off-corner bl"></i><i class="off-corner br"></i>' +
+        '<div class="off-head">' + BANNERS +
+        '<h2 id="off-title"><span>Hankering For Some</span> <span>Gwent?</span></h2>' +
+        '<div class="off-rule"><span></span></div>' +
+        '<p class="off-eyebrow">Settle these before the first hand</p>' +
         '</div>' +
-        '<div id="off-bar" style="height:12px;background:#3a3122;border-radius:6px;margin:14px 0 4px;overflow:hidden"><div id="off-fill" style="height:100%;width:0;background:#e1b95a"></div></div>' +
-        '<div id="off-txt" style="min-height:2.6em;color:#cdbb8a"></div>' +
-        '<div style="text-align:center;margin-top:8px"><button id="off-go"></button> <button id="off-stop"></button> <button id="off-close"></button></div>' +
+        '<div class="off-modes">' +
+        '<label class="off-opt"><input type="radio" name="off-mode" value="save"><span class="off-optbody">' + ICON_CHEST +
+        '<span class="off-opt-t">Save once on this device</span><span class="off-opt-d">Download everything now into a folder called <b>Gwent</b>. Later visits load from there, no downloading again.</span></span></label>' +
+        '<label class="off-opt"><input type="radio" name="off-mode" value="stream"><span class="off-optbody">' + ICON_WIND +
+        '<span class="off-opt-t">Stream as you play</span><span class="off-opt-d">Fetch pictures and sounds as needed, and keep nothing. Uses data every time.</span></span></label>' +
+        '</div>' +
+        '<div id="off-save" class="off-save">' +
+        '<div class="off-sub">Picture quality</div>' +
+        '<div class="off-qs">' +
+        '<label class="off-q"><input type="radio" name="off-q" value="high"><span class="off-qbody"><b>High</b><em>sharpest</em><span class="off-sz" data-q="high"></span></span></label>' +
+        '<label class="off-q"><input type="radio" name="off-q" value="med"><span class="off-qbody"><b>Medium</b><em>recommended</em><span class="off-sz" data-q="med"></span></span></label>' +
+        '<label class="off-q"><input type="radio" name="off-q" value="low"><span class="off-qbody"><b>Low</b><em>smallest, blurrier</em><span class="off-sz" data-q="low"></span></span></label>' +
+        '</div>' +
+        '<div class="off-where"><button id="off-pick"></button><span id="off-where"></span></div>' +
+        '</div>' +
+        '<div id="off-bar" class="off-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div id="off-fill"></div></div>' +
+        '<div id="off-txt" class="off-txt" aria-live="polite"></div>' +
+        '<div class="off-actions"><button id="off-go"></button><button id="off-stop"></button><button id="off-close"></button></div>' +
         '</div>';
     document.body.appendChild(box);
     var $ = function (s) { return box.querySelector(s); };
-    var primary = "background:#e1b95a;color:#1c1710;border:0;border-radius:8px;padding:8px 16px;font:700 14px sans-serif;margin:3px;cursor:pointer";
-    var plain = "background:#3a3122;color:#e8c26a;border:1px solid #8a6a22;border-radius:8px;padding:7px 14px;font:600 13px sans-serif;margin:3px;cursor:pointer";
-    $("#off-go").style.cssText = primary; $("#off-stop").style.cssText = plain; $("#off-close").style.cssText = plain; $("#off-pick").style.cssText = plain;
+    $("#off-go").className = "off-btn off-primary"; $("#off-stop").className = "off-btn off-small"; $("#off-close").className = "off-btn off-small"; $("#off-pick").className = "off-btn off-small";
     $("#off-go").textContent = "Start"; $("#off-stop").textContent = "Pause"; $("#off-close").textContent = "Close";
     $("#off-stop").style.display = "none";
     var say = function (t) { $("#off-txt").textContent = t; };
     var chosen = function (n) { var e = box.querySelector('input[name="' + n + '"]:checked'); return e && e.value; };
     var setChoice = function (n, v) { var e = box.querySelector('input[name="' + n + '"][value="' + v + '"]'); if (e) e.checked = true; };
-    var progress = function (f) { $("#off-fill").style.width = Math.round(f * 100) + "%"; };
+    var progress = function (f) {
+        $("#off-fill").style.width = Math.round(f * 100) + "%";
+        var bar = $("#off-bar"); if (bar && bar.setAttribute) bar.setAttribute("aria-valuenow", String(Math.round(f * 100)));
+    };
+    // classes on the window: Stream hides the quality choice, a running download makes the bar shimmer
+    var syncState = function () { box.className = "off-root" + (chosen("off-mode") === "stream" ? " is-stream" : "") + (running ? " is-running" : ""); };
+    box.addEventListener("change", syncState);
+    box.addEventListener("keydown", function (e) { if (e && e.key === "Escape") closeDialog(); });
     var pickedPlace = null;   // the directory handle the player chose (its "Gwent" folder is made inside it)
     var needsPermission = false;  // the saved folder exists but the browser needs one tap to allow reading it again
     var mandatory = false;    // the choice has to be made before playing: the window cannot be closed yet
@@ -224,7 +250,8 @@
     function refresh() {
         return loadManifest().then(function () {
             if (!manifest) return;
-            box.querySelectorAll(".off-sz").forEach(function (s) { s.textContent = "(" + mb(totals(s.dataset.q)) + " in total)"; });
+            if (conf && conf.mode === "saved") say("Checking your saved files…");
+            box.querySelectorAll(".off-sz").forEach(function (s) { s.textContent = mb(totals(s.dataset.q)); });
             return verifySaved().then(function (ok) {
                 if (conf && conf.mode === "saved" && ok)
                     say("Saved on this device: " + NAME[conf.quality] + " quality, everything downloaded and checked.");
@@ -246,10 +273,13 @@
         setChoice("off-q", (conf && conf.quality) || "med");
         $("#off-pick").textContent = canPickFolder ? "Choose folder…" : "Save on this device";
         $("#off-where").textContent = canPickFolder
-            ? "Pick a place (e.g. Downloads); a folder called Gwent is made inside it."
-            : "This browser can't pick a folder, so the files are saved in its own on-device storage instead.";
+            ? "The files will be saved in the folder you choose \u203A Gwent"
+            : "The files will be saved in this browser\u2019s private storage \u203A Gwent";
         progress(conf && conf.done ? 1 : 0);
+        syncState();
+        try { if (document.fonts && document.fonts.load) { document.fonts.load('700 1em "Cinzel"'); document.fonts.load('500 1em "Cormorant Garamond"'); } } catch (e) { }
         box.style.display = "flex";
+        try { $("#off-go").focus(); } catch (e) { }
         refresh();
     }
     function closeDialog() {
@@ -264,7 +294,7 @@
         if (!canPickFolder) { say("Saving on this device. Press Start to download."); pickedPlace = "opfs"; return; }
         window.showDirectoryPicker({ id: "gwent", mode: "readwrite" }).then(function (h) {
             pickedPlace = h;
-            $("#off-where").textContent = "Folder: " + (h.name || "chosen folder") + " / Gwent";
+            $("#off-where").textContent = "The files will be saved in " + (h.name || "the chosen folder") + " \u203A Gwent";
         }).catch(function () { /* picker cancelled: keep the previous choice */ });
     };
 
@@ -302,7 +332,7 @@
     }
     function runDownload(root, backend, q) {
         try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
-        running = true; cancelled = false;
+        running = true; cancelled = false; syncState();
         $("#off-go").disabled = true; $("#off-stop").style.display = ""; $("#off-stop").disabled = false;
         var list = GS.downloadList(manifest, q), total = GS.totalBytes(list), queue = list.slice();
         var got = 0, n = 0, failed = [];
@@ -358,7 +388,7 @@
             return next();
         }
         return Promise.all(Array.from({ length: 6 }, worker)).then(function () {
-            running = false;
+            running = false; syncState();
             $("#off-go").disabled = false; $("#off-stop").style.display = "none";
             if (cancelled) { say("Paused at " + n + " / " + list.length + " files. Press Start to continue; saved files are kept."); return false; }
             if (failed.length) { say(failed.length + " files could not be downloaded. Press Start to try those again."); return false; }
@@ -395,13 +425,55 @@
         }
         startSave(backend, q);
     };
+    // After a finished save, remove the pictures that belong to another quality, so switching quality does not
+    // leave the old set behind (High alone is about 390 MB). Best effort: anything that cannot be removed stays.
+    function pruneOtherQualities(root, q) {
+        if (!root || !root.removeEntry) return Promise.resolve(0);
+        var removed = 0;
+        var jobs = ["img-med", "img-low"].filter(function (d) { return d !== "img-" + q; }).map(function (d) {
+            return root.removeEntry(d, { recursive: true }).then(function () { removed++; }).catch(function () { });
+        });
+        if (q !== "high") jobs.push(pruneOriginals(root).then(function (n) { removed += n; }, function () { }));
+        return Promise.all(jobs).then(function () { return removed; });
+    }
+    // the original pictures (img/**.jpg|png) are the High set; img/sm_old is never part of a download
+    async function pruneOriginals(root) {
+        var n = 0;
+        async function walk(dir) {
+            if (!dir.entries) return;
+            var names = [];
+            for await (var e of dir.entries()) names.push(e);
+            for (var i = 0; i < names.length; i++) {
+                var name = names[i][0], h = names[i][1];
+                if (h.kind === "directory") { if (name !== "sm_old") await walk(h); }
+                else if (IMG_RE.test(name)) { try { await dir.removeEntry(name); n++; } catch (e) { } }
+            }
+        }
+        try { await walk(await root.getDirectoryHandle("img")); } catch (e) { }
+        return n;
+    }
+
+    // the dialog's own fonts are not in the manifest (that would invalidate every existing save):
+    // fetch them once now, in saved mode, so the worker keeps them for offline use
+    function warmFonts() {
+        var b = ["skellige", "nilfgaard", "realms", "scoiatael", "monsters"].map(function (n) { return "banners/" + n + ".webp"; });
+        var f = ["cinzel-500", "cinzel-700", "cormorant-500", "cormorant-600", "cormorant-500-italic"];
+        return Promise.all(f.map(function (n) { return "fonts/" + n + ".woff2"; }).concat(b).map(function (u) { return fetch(u).catch(function () { }); })).then(function () { return true; }, function () { return true; });
+    }
+
     function startSave(backend, q) {
         // a different quality means a different set of files: the old save no longer counts
         var fresh = !(conf && conf.mode === "saved" && conf.backend === backend && conf.quality === q && conf.done);
         conf = { mode: "saved", backend: backend, quality: q, done: !fresh && !!conf.done };
-        saveConf().then(tellWorker).then(function () {
+        // the chosen folder is stored BEFORE the worker is told to read from it (it used to be the other way round,
+        // so the worker's first look for the folder came up empty)
+        var pre = (backend === "folder" && pickedPlace) ? idbPut("dir", pickedPlace) : Promise.resolve(true);
+        pre.then(saveConf).then(tellWorker).then(function () {
             return downloadAll(backend, q).then(function (ok) {
                 conf.done = ok;
+                if (ok) return (dirHandle ? pruneOtherQualities(dirHandle, q) : Promise.resolve(0)).then(function () { return warmFonts(); }).then(function () { return ok; });
+                return ok;
+            }).then(function (ok) {
                 return saveConf().then(tellWorker).then(function () {
                     updateButton();
                     if (ok) { mandatory = false; closeDialog(); }   // chosen and saved: on to the game
@@ -414,7 +486,7 @@
     // ---- the small button in the deck builder ----
     var btn = document.createElement("button");
     btn.id = "off-open";
-    btn.style.cssText = "position:absolute;left:1%;bottom:1.2%;z-index:5;background:rgba(28,23,16,.85);color:#e8c26a;border:1px solid #8a6a22;border-radius:8px;padding:5px 10px;font:600 12px sans-serif;cursor:pointer";
+    btn.className = "off-open";
     btn.onclick = function () { openDialog(false); };
     function updateButton() {
         btn.textContent = "⬇ Pictures & sounds" +

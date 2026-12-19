@@ -19,7 +19,7 @@ const SCOPE = self.registration.scope;                 // ends with "/"
 const ASSET_RE = /\.(png|jpe?g|webp|gif|svg|ico|mp3|ogg|wav|m4a|woff2?|ttf|otf)$/i;
 const IMG_RE = /\.(png|jpe?g)$/i;
 let config = null;                                     // { mode: "saved"|"stream", backend, quality }
-let dirHandle = null, dirTried = false;
+let dirHandle = null, dirPending = null, dirFailedAt = 0;
 
 async function loadConfig() {
     if (config) return config;
@@ -51,20 +51,27 @@ function openIDB() {
         rq.onerror = () => rej(rq.error);
     });
 }
-async function getDirHandle() {
-    if (dirHandle) return dirHandle;
-    if (dirTried) return null;
-    dirTried = true;
-    try {
-        const db = await openIDB();
-        const h = await new Promise((res, rej) => {
-            const rq = db.transaction("meta").objectStore("meta").get("dir");
-            rq.onsuccess = () => res(rq.result || null);
-            rq.onerror = () => rej(rq.error);
-        });
-        if (h) dirHandle = await h.getDirectoryHandle("Gwent", { create: true });
-    } catch (e) { dirHandle = null; }
-    return dirHandle;
+// The picked folder. A failed look is not remembered for good (it used to be: one early miss, before the page had
+// stored the folder, switched saved pictures off until the browser restarted this worker). Failures are retried
+// after a short pause, and requests that arrive together share one look.
+function getDirHandle() {
+    if (dirHandle) return Promise.resolve(dirHandle);
+    if (dirPending) return dirPending;
+    if (Date.now() - dirFailedAt < 1500) return Promise.resolve(null);
+    dirPending = (async () => {
+        try {
+            const db = await openIDB();
+            const h = await new Promise((res, rej) => {
+                const rq = db.transaction("meta").objectStore("meta").get("dir");
+                rq.onsuccess = () => res(rq.result || null);
+                rq.onerror = () => rej(rq.error);
+            });
+            if (h) dirHandle = await h.getDirectoryHandle("Gwent", { create: true });
+        } catch (e) { dirHandle = null; }
+        if (!dirHandle) dirFailedAt = Date.now();
+        return dirHandle;
+    })().finally(() => { dirPending = null; });
+    return dirPending;
 }
 async function opfsDir(create) {
     try {
@@ -166,7 +173,10 @@ self.addEventListener("activate", e => e.waitUntil((async () => {
 self.addEventListener("message", e => {
     const d = e.data || {}, port = e.ports && e.ports[0];
     let job = null;
-    if (d.type === "setConfig") job = saveConfig(d.config).then(status);
+    if (d.type === "setConfig") {
+        dirHandle = null; dirFailedAt = 0;      // the folder may have changed: look it up again
+        job = saveConfig(d.config).then(status);
+    }
     else if (d.type === "setQuality") job = loadConfig().then(async cfg => {
         cfg.quality = d.q; await saveConfig(cfg);
         if (cfg.backend === "cache") {   // keep only the chosen quality, to save space
